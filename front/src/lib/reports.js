@@ -1,4 +1,5 @@
 import { apiPost } from './api'
+import { loadAll } from './store'
 
 /*
  * Signalements (cahier des charges 6.2 et 8 : POST /reports, modèle Report).
@@ -40,8 +41,9 @@ export function submitReport({ targetType, targetId, reason, details }) {
 }
 
 /** Bloque un utilisateur (POST /users/:id/block). */
-export function blockUser(userId) {
-  return apiPost(`/users/${encodeURIComponent(userId)}/block`)
+export async function blockUser(userId) {
+  await apiPost(`/users/${encodeURIComponent(userId)}/block`)
+  loadAll().catch(() => {})
 }
 
 /** Informations techniques jointes à un signalement de problème, avec l'accord de l'utilisateur. */

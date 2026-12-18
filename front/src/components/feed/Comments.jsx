@@ -4,7 +4,7 @@ import { Flag, MoreHorizontal, Pencil, SendHorizontal, Trash2 } from 'lucide-rea
 import Avatar from '../ui/Avatar'
 import Menu from '../ui/Menu'
 import ConfirmDialog from '../ui/ConfirmDialog'
-import { MAX_COMMENT_LENGTH, ME_KEY, addComment, deleteComment, editComment, person } from '../../lib/demoStore'
+import { MAX_COMMENT_LENGTH, ME_KEY, addComment, deleteComment, editComment, person } from '../../lib/store'
 import { timeAgo } from '../../lib/format'
 import { useReport } from '../../lib/reportContext'
 import { toast } from '../../lib/toast'

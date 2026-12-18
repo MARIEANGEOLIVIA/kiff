@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Briefcase, Cake, Camera, CheckCircle2, Circle, GraduationCap, Heart, Home as HomeIcon, ImagePlus, Languages, Link2, Loader2, MapPin, Pencil,
+  Briefcase, Cake, Camera, CheckCircle2, Circle, GraduationCap, Heart, Home as HomeIcon, ImagePlus, Languages, Link2, MapPin, Pencil,
   Sparkles, User,
 } from 'lucide-react'
+import KiffLoader from '../components/ui/KiffLoader'
 import { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
 import PostCard from '../components/feed/PostCard'
 import ProfileEditor from '../components/profile/ProfileEditor'
-import { ME_KEY, person, profileChecklist, updateProfile, useDemo } from '../lib/demoStore'
+import { ME_KEY, person, profileChecklist, updateProfile, useDemo } from '../lib/store'
 import { VISIBILITY } from '../lib/profileOptions'
 import { compressImage, ACCEPTED_IMAGES } from '../lib/images'
 import { toast, useNow } from '../lib/toast'
@@ -33,7 +34,7 @@ function useImagePicker(onPicked, maxSide) {
         if (!file) return
         setBusy(true)
         try {
-          onPicked(await compressImage(file, maxSide))
+          await onPicked(await compressImage(file, maxSide))
         } catch (err) {
           toast(err.message, { tone: 'error' })
         } finally {
@@ -70,9 +71,9 @@ export default function Profile() {
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState('posts')
 
-  const save = (patch, msg) => {
+  const save = async (patch, msg) => {
     try {
-      updateProfile(patch)
+      await updateProfile(patch)
       toast(msg)
     } catch (err) {
       toast(err.message, { tone: 'error' })
@@ -167,7 +168,7 @@ export default function Profile() {
             onClick={coverPicker.open}
             className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-medium text-white backdrop-blur transition hover:bg-black/75"
           >
-            {coverPicker.busy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} Changer la couverture
+            {coverPicker.busy ? <KiffLoader size={14} /> : <ImagePlus size={14} />} Changer la couverture
           </button>
         </div>
         <div className="px-5 pb-5">
@@ -180,7 +181,7 @@ export default function Profile() {
                 aria-label="Changer la photo de profil"
                 className="absolute bottom-1 right-1 grid h-9 w-9 place-items-center rounded-full border-2 border-bg bg-primary text-on-primary transition hover:scale-105"
               >
-                {avatarPicker.busy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+                {avatarPicker.busy ? <KiffLoader size={16} /> : <Camera size={16} />}
               </button>
             </div>
             <button

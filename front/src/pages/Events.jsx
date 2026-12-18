@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { CalendarDays, Check, Clock, ImagePlus, Link2, Loader2, MapPin, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { CalendarDays, Check, Clock, ImagePlus, Link2, MapPin, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
 import Menu from '../components/ui/Menu'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import { ME_KEY, createEvent, deleteEvent, editEvent, person, rsvp, useDemo } from '../lib/demoStore'
+import { ME_KEY, createEvent, deleteEvent, editEvent, person, rsvp, useDemo } from '../lib/store'
 import { SCENES } from '../lib/people'
 import { compressImage } from '../lib/images'
 import { toast, useNow } from '../lib/toast'
@@ -45,7 +46,7 @@ function EventForm({ event, now, onDone }) {
     }
   }
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     const ts = new Date(startsAt).getTime()
     const next = {}
@@ -56,17 +57,20 @@ function EventForm({ event, now, onDone }) {
     setErrors(next)
     if (Object.keys(next).length) return
     const data = { title: title.trim(), startsAt: ts, place: place.trim(), description: description.trim(), cover }
+    setBusy(true)
     try {
       if (event) {
-        editEvent(event.id, data)
+        await editEvent(event.id, data)
         toast('Événement modifié')
       } else {
-        createEvent(data)
+        await createEvent(data)
         toast('Événement créé 🎉')
       }
       onDone()
     } catch (err) {
       setErrors({ form: err.message })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -84,7 +88,7 @@ function EventForm({ event, now, onDone }) {
             onClick={() => input.current?.click()}
             className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white backdrop-blur"
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} Importer
+            {busy ? <KiffLoader size={14} /> : <ImagePlus size={14} />} Importer
           </button>
         </div>
         <div className="mt-2 flex gap-2">

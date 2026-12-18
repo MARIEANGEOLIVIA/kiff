@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { ImagePlus, Loader2, X } from 'lucide-react'
+import { ImagePlus, X } from 'lucide-react'
+import KiffLoader from '../ui/KiffLoader'
 import Modal from '../ui/Modal'
 import Avatar from '../ui/Avatar'
-import { MAX_PHOTOS, MAX_POST_LENGTH, ME_KEY, createPost, editPost, person } from '../../lib/demoStore'
+import { MAX_PHOTOS, MAX_POST_LENGTH, ME_KEY, createPost, editPost, person } from '../../lib/store'
 import { ACCEPTED_IMAGES, compressImage } from '../../lib/images'
 import { toast } from '../../lib/toast'
 
@@ -35,20 +36,23 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
   const empty = !text.trim() && photos.length === 0
   const tooLong = text.length > MAX_POST_LENGTH
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     if (empty || tooLong || busy) return
+    setBusy(true)
     try {
       if (post) {
-        editPost(post.id, { text, photos })
+        await editPost(post.id, { text, photos })
         toast('Publication modifiée')
       } else {
-        createPost({ text, photos })
+        await createPost({ text, photos })
         toast('Publication partagée 🎉')
       }
       onDone()
     } catch (err) {
       setError(err.message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -115,7 +119,7 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
           disabled={busy || photos.length >= MAX_PHOTOS}
           className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-primary transition hover:bg-surface disabled:opacity-50"
         >
-          {busy ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+          {busy ? <KiffLoader size={18} /> : <ImagePlus size={18} />}
           Photo
         </button>
         <span className={`ml-auto text-xs ${tooLong ? 'text-red-500' : 'text-muted'}`}>

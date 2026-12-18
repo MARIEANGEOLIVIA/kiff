@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Download, Loader2, Trash2, Upload, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Trash2, Upload, X } from 'lucide-react'
+import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import { MAX_PHOTOS, ME_KEY, addAlbumPhotos, deleteAlbumPhoto, person, useDemo } from '../lib/demoStore'
+import { MAX_PHOTOS, ME_KEY, addAlbumPhotos, deleteAlbumPhoto, person, useDemo } from '../lib/store'
 import { ACCEPTED_IMAGES, compressImage } from '../lib/images'
 import { timeAgo } from '../lib/format'
 import { toast, useNow } from '../lib/toast'
@@ -134,7 +135,7 @@ export default function Photos() {
     setBusy(true)
     try {
       const srcs = await Promise.all(list.map((f) => compressImage(f, 1280)))
-      addAlbumPhotos(srcs)
+      await addAlbumPhotos(srcs)
       setTab('mine')
       toast(srcs.length > 1 ? `${srcs.length} photos ajoutées` : 'Photo ajoutée')
     } catch (err) {
@@ -156,7 +157,7 @@ export default function Photos() {
             disabled={busy}
             className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary disabled:opacity-60"
           >
-            {busy ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />} Ajouter des photos
+            {busy ? <KiffLoader size={18} /> : <Upload size={18} />} Ajouter des photos
           </button>
         }
       />

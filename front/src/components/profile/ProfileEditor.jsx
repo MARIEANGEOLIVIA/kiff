@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Briefcase, Heart, Languages, Lock, MapPin, Plus, Sparkles, User, X } from 'lucide-react'
 import Modal from '../ui/Modal'
-import { HANDLE_RE, handleTaken, updateProfile } from '../../lib/demoStore'
+import { HANDLE_RE, handleTaken, updateProfile } from '../../lib/store'
 import { toast } from '../../lib/toast'
 import { GENDERS, INTERESTS, LANGUAGES, RELATIONSHIPS, VISIBILITY } from '../../lib/profileOptions'
 
@@ -116,7 +116,7 @@ function EditorForm({ profile, onDone }) {
   const setVis = (k) => (v) => setF((p) => ({ ...p, visibility: { ...p.visibility, [k]: v } }))
   const border = (k) => (errors[k] ? 'border-red-400' : 'border-line')
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     const handle = f.handle.trim().toLowerCase()
     const next = {}
@@ -145,7 +145,7 @@ function EditorForm({ profile, onDone }) {
       return
     }
     try {
-      updateProfile({
+      await updateProfile({
         ...f,
         firstName: f.firstName.trim(),
         lastName: f.lastName.trim(),

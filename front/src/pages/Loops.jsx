@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bookmark, Flag, Heart, Link2, Loader2, MoreHorizontal, Music2, Pencil, Plus, Trash2, Upload, Volume2, VolumeX } from 'lucide-react'
+import { Bookmark, Flag, Heart, Link2, MoreHorizontal, Music2, Pencil, Plus, Trash2, Upload, Volume2, VolumeX } from 'lucide-react'
+import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
 import Menu from '../components/ui/Menu'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import {
-  MAX_CAPTION_LENGTH, MAX_VIDEO_SIZE, ME_KEY, createLoop, deleteLoop, editLoop, person, toggleLoopLike, toggleLoopSave, useDemo,
-} from '../lib/demoStore'
-import { useMediaUrl } from '../lib/mediaDb'
+  MAX_CAPTION_LENGTH, MAX_VIDEO_SIZE, ME_KEY, createLoop, deleteLoop, editLoop, markLoopViewed, person, toggleLoopLike, toggleLoopSave, useDemo,
+} from '../lib/store'
 import { compressImage } from '../lib/images'
 import { formatCount, timeAgo } from '../lib/format'
 import { useReport } from '../lib/reportContext'
@@ -53,9 +53,15 @@ function LoopForm({ loop, onDone }) {
     e.preventDefault()
     if (busy) return
     if (loop) {
-      editLoop(loop.id, caption)
-      toast('Légende modifiée')
-      return onDone()
+      setBusy(true)
+      try {
+        await editLoop(loop.id, caption)
+        toast('Légende modifiée')
+        return onDone()
+      } catch (err) {
+        setBusy(false)
+        return setError(err.message || 'Modification impossible.')
+      }
     }
     if (!preview) return setError('Choisissez une vidéo ou une photo.')
     setBusy(true)
@@ -82,7 +88,7 @@ function LoopForm({ loop, onDone }) {
             {preview?.kind === 'image' && <img src={preview.url} alt="Aperçu" className="absolute inset-0 h-full w-full object-cover" />}
             {!preview && (
               <span className="flex flex-col items-center gap-2 px-4 text-center">
-                {busy ? <Loader2 className="animate-spin" /> : <Upload />}
+                {busy ? <KiffLoader size={28} /> : <Upload />}
                 Choisir une vidéo ou une photo
                 <span className="text-[11px]">MP4, WebM, MOV · 60 Mo max</span>
               </span>
@@ -125,7 +131,7 @@ function LoopForm({ loop, onDone }) {
         disabled={busy}
         className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-on-primary transition disabled:opacity-60"
       >
-        {busy && <Loader2 size={18} className="animate-spin" />}
+        {busy && <KiffLoader size={18} />}
         {loop ? 'Enregistrer' : 'Publier le loop'}
       </button>
     </form>
@@ -133,22 +139,25 @@ function LoopForm({ loop, onDone }) {
 }
 
 function LoopMedia({ loop, active, muted }) {
-  const videoUrl = useMediaUrl(loop.kind === 'video' ? loop.mediaId : null)
+  const videoUrl = loop.kind === 'video' ? loop.src : null
   const video = useRef(null)
 
   useEffect(() => {
     const v = video.current
     if (!v) return
-    if (active) v.play().catch(() => {})
+    if (active) {
+      v.play().catch(() => {})
+      markLoopViewed(loop.id)
+    }
     else v.pause()
-  }, [active, videoUrl])
+  }, [active, videoUrl, loop.id])
 
   if (loop.kind === 'video') {
     return videoUrl ? (
       <video ref={video} src={videoUrl} muted={muted} loop playsInline className="absolute inset-0 h-full w-full object-cover" />
     ) : (
       <div className="absolute inset-0 grid place-items-center bg-black text-white/60">
-        <Loader2 className="animate-spin" />
+        <KiffLoader size={28} />
       </div>
     )
   }

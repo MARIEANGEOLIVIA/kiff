@@ -1,5 +1,5 @@
 export const ACCEPTED_IMAGES = 'image/jpeg,image/png,image/webp,image/gif'
-const MAX_FILE_SIZE = 15 * 1024 * 1024
+const MAX_FILE_SIZE = 10 * 1024 * 1024
 
 /**
  * Lit une image choisie par l'utilisateur et la réduit (côté le plus long ≤ maxSide, WebP/JPEG)
@@ -7,7 +7,7 @@ const MAX_FILE_SIZE = 15 * 1024 * 1024
  */
 export async function compressImage(file, maxSide = 1280, quality = 0.8) {
   if (!file.type.startsWith('image/')) throw new Error('Ce fichier n’est pas une image.')
-  if (file.size > MAX_FILE_SIZE) throw new Error('Image trop lourde (15 Mo maximum).')
+  if (file.size > MAX_FILE_SIZE) throw new Error('Image trop lourde (10 Mo maximum).')
 
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error('Impossible de lire cette image.')

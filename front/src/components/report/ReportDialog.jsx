@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Loader2, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, ShieldCheck } from 'lucide-react'
+import KiffLoader from '../ui/KiffLoader'
 import { ErrorAlert } from '../auth/FormField'
 import { blockUser, reasonsFor, submitReport } from '../../lib/reports'
 
@@ -138,7 +139,7 @@ export default function ReportDialog({ target, onDone }) {
             disabled={sending}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500 font-semibold text-white transition hover:bg-red-600 disabled:opacity-70"
           >
-            {sending && <Loader2 size={18} className="animate-spin" />}
+            {sending && <KiffLoader size={18} />}
             {sending ? 'Envoi…' : 'Envoyer le signalement'}
           </button>
         </motion.div>

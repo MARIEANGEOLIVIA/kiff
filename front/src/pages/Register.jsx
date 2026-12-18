@@ -4,12 +4,13 @@ import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ArrowRight, AtSign, CalendarDays, Check, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, User, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, AtSign, CalendarDays, Check, Eye, EyeOff, Lock, Mail, MailCheck, User, X } from 'lucide-react'
+import KiffLoader from '../components/ui/KiffLoader'
 import AuthLayout from '../components/auth/AuthLayout'
 import { ErrorAlert, Field } from '../components/auth/FormField'
-import { AppleButton, GoogleButton } from '../components/auth/SocialButtons'
+import { GoogleButton } from '../components/auth/SocialButtons'
 import { borderFor, inputClass } from '../lib/formStyles'
-import { loginWithApple, loginWithGoogle, registerAccount } from '../lib/auth'
+import { loginWithGoogle, registerAccount, resendVerification } from '../lib/auth'
 import { SCENES } from '../lib/people'
 
 /** Âge minimum imposé par le cahier des charges (section 5.1). */
@@ -128,6 +129,16 @@ function PasswordStrength({ value }) {
 }
 
 function VerifyEmail({ email }) {
+  const [resend, setResend] = useState('idle') // idle | sending | sent | error
+  const onResend = async () => {
+    setResend('sending')
+    try {
+      await resendVerification(email)
+      setResend('sent')
+    } catch {
+      setResend('error')
+    }
+  }
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.96 }}
@@ -147,6 +158,9 @@ function VerifyEmail({ email }) {
         Nous avons envoyé un lien de confirmation à <strong className="text-fg">{email}</strong>. Il est valable 24 heures.
       </p>
       <p className="mt-2 text-sm text-muted">Rien reçu ? Pensez à regarder dans vos courriers indésirables.</p>
+      <button type="button" onClick={onResend} disabled={resend === 'sending' || resend === 'sent'} className="mt-3 text-sm font-semibold text-primary hover:underline disabled:opacity-60" aria-live="polite">
+        {resend === 'sent' ? 'Email renvoyé ✓' : resend === 'error' ? 'Échec, réessayer' : resend === 'sending' ? 'Envoi…' : 'Renvoyer l’email'}
+      </button>
       <Link
         to="/login"
         className="mt-8 inline-flex h-12 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-on-primary shadow-lg shadow-glow transition hover:-translate-y-0.5"
@@ -205,8 +219,8 @@ export default function Register() {
   const social = async (fn) => {
     setServerError('')
     try {
-      const data = await fn()
-      navigate(data?.isNewUser === false ? '/home' : '/onboarding', { replace: true })
+      await fn()
+      navigate('/home', { replace: true })
     } catch (err) {
       setServerError(err?.message || 'Une erreur est survenue.')
     }
@@ -244,7 +258,6 @@ export default function Register() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <div className="mt-7 space-y-3">
                 <GoogleButton signup onCredential={(c) => social(() => loginWithGoogle(c))} onError={setServerError} />
-                <AppleButton signup onAuthorized={(p) => social(() => loginWithApple(p))} onError={setServerError} />
               </div>
               <div className="my-6 flex items-center gap-4 text-xs uppercase tracking-wider text-muted">
                 <span className="h-px flex-1 bg-line" />
@@ -372,7 +385,7 @@ export default function Register() {
                       disabled={isSubmitting}
                       className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-on-primary shadow-lg shadow-glow transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-70"
                     >
-                      {isSubmitting && <Loader2 size={18} className="animate-spin" />}
+                      {isSubmitting && <KiffLoader size={18} />}
                       {isSubmitting ? 'Création…' : 'Créer mon compte'}
                     </button>
                   </div>

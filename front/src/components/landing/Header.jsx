@@ -13,11 +13,15 @@ const LINKS = [
 
 export function Logo() {
   return (
-    <span className="flex items-center gap-2 font-display text-lg font-bold tracking-tight text-fg">
-      <span className="relative grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-grad-from via-grad-via to-grad-to">
-        <span className="h-2.5 w-2.5 rounded-full bg-bg" />
-      </span>
-      Kiff
+    <span className="flex items-center">
+      <img
+        src="/images/logo-kiff.png"
+        alt="Kiff"
+        width={360}
+        height={232}
+        className="h-9 w-auto select-none"
+        draggable={false}
+      />
     </span>
   )
 }

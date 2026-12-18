@@ -7,7 +7,7 @@ import Menu from '../components/ui/Menu'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import {
   acceptRequest, cancelRequest, declineRequest, person, removeFriend, sendRequest, suggestionsFrom, useDemo,
-} from '../lib/demoStore'
+} from '../lib/store'
 import { timeAgo } from '../lib/format'
 import { useReport } from '../lib/reportContext'
 import { toast, useNow } from '../lib/toast'

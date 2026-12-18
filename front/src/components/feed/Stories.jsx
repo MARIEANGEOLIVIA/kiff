@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Loader2, Plus, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react'
+import KiffLoader from '../ui/KiffLoader'
 import Avatar from '../ui/Avatar'
 import ConfirmDialog from '../ui/ConfirmDialog'
-import { ME_KEY, activeStories, addStory, deleteStory, markStorySeen, person, useDemo } from '../../lib/demoStore'
+import { ME_KEY, activeStories, addStory, deleteStory, markStorySeen, person, useDemo } from '../../lib/store'
 import { ACCEPTED_IMAGES, compressImage } from '../../lib/images'
 import { timeAgo } from '../../lib/format'
 import { toast } from '../../lib/toast'
@@ -202,7 +203,7 @@ export default function Stories({ now }) {
     if (!file) return
     setBusy(true)
     try {
-      addStory(await compressImage(file, 1080))
+      await addStory(await compressImage(file, 1080))
       toast('Story publiée pour 24 h')
     } catch (err) {
       toast(err.message, { tone: 'error' })
@@ -225,7 +226,7 @@ export default function Stories({ now }) {
               <Avatar person={me} size="h-16 w-16" ring className="rounded-full" />
             ) : (
               <span className="grid h-16 w-16 place-items-center rounded-full border-2 border-dashed border-primary text-primary">
-                {busy ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
+                {busy ? <KiffLoader size={20} /> : <Plus size={20} />}
               </span>
             )}
             <span className="w-full truncate text-center">Votre story</span>
@@ -237,7 +238,7 @@ export default function Stories({ now }) {
               aria-label="Ajouter une autre story"
               className="absolute left-11 top-11 grid h-6 w-6 place-items-center rounded-full border-2 border-bg bg-primary text-on-primary"
             >
-              {busy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={14} />}
+              {busy ? <KiffLoader size={12} /> : <Plus size={14} />}
             </button>
           )}
           <input

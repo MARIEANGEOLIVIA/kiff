@@ -2,10 +2,10 @@
 
 **Le réseau social qui vous ressemble.** Publiez vos moments, racontez votre journée en stories, réagissez et restez proches de ceux qui comptent.
 
-Kiff est un réseau social pensé pour l’Afrique et sa diaspora. Ce dépôt contient l’interface web : une page d’accueil animée, l’inscription et la connexion, puis l’application connectée (fil, amis, loops, événements, photos, profil).
+Kiff est un réseau social pensé pour l’Afrique et sa diaspora. Ce dépôt contient l’interface web (`front/`) et l’API (`back/`) : une page d’accueil animée, l’inscription et la connexion, puis l’application connectée (fil, amis, loops, événements, photos, profil).
 
-> **Statut : front-end en cours, API pas encore branchée.**
-> Toute l’application est utilisable dès maintenant en **mode démo** : les données sont stockées dans le navigateur, sans serveur.
+> **Statut : front et API branchés.** Données sur Neon (PostgreSQL), photos et vidéos sur Cloudinary, connexion par email ou Google.
+> Configuration de l’API et guide des clés : [back/README.md](back/README.md).
 
 ---
 
@@ -18,8 +18,8 @@ Kiff est un réseau social pensé pour l’Afrique et sa diaspora. Ce dépôt co
 
 ### Compte
 - Inscription en 2 étapes avec validation (âge minimum de 13 ans, mot de passe robuste, vérification de l’email).
-- Connexion par email ou nom d’utilisateur, avec Google ou avec Apple.
-- **Compte démo** pour visiter l’application sans backend.
+- Connexion par email ou nom d’utilisateur, ou avec Google.
+- **Compte démo** (`npm run db:seed` dans `back/`) pour visiter l’application.
 
 ### Application connectée
 | Section | Ce qu’on peut faire |
@@ -46,10 +46,9 @@ Kiff est un réseau social pensé pour l’Afrique et sa diaspora. Ce dépôt co
 - **Tailwind CSS 4** (thèmes par variables CSS)
 - **Motion**, **GSAP**, **Lenis**, **Three.js** / React Three Fiber
 - **React Hook Form** + **Zod** pour les formulaires
-- `@react-oauth/google` et Sign in with Apple JS pour la connexion sociale
-- Mode démo : `localStorage` pour les données, IndexedDB pour les vidéos
+- `@react-oauth/google` pour la connexion Google
 
-Backend prévu : API REST NestJS (dossier `back/`, pas encore développé).
+API : **NestJS 12**, **Drizzle** sur **Neon**, fichiers sur **Cloudinary**, emails via **Brevo**, déploiement sur **Render**. Détails dans [back/README.md](back/README.md).
 
 ---
 
@@ -58,13 +57,20 @@ Backend prévu : API REST NestJS (dossier `back/`, pas encore développé).
 Prérequis : Node.js 20 ou plus récent.
 
 ```bash
+# API (voir back/README.md pour les clés)
+cd back
+npm install
+npm run db:migrate && npm run db:seed
+npm run start:dev
+
+# Front, dans un autre terminal
 cd front
 npm install
-cp .env.example .env   # facultatif : Google, Apple, URL de l'API
+cp .env.example .env   # facultatif : Google, URL de l'API
 npm run dev
 ```
 
-Ouvrez http://localhost:5173. Sur la page **Se connecter**, cliquez sur **Essayer** pour entrer avec le compte démo.
+Ouvrez http://localhost:5173. Sur la page **Se connecter**, cliquez sur **Essayer** pour entrer avec le compte démo (`demo@kiff.app` / `KiffDemo2026`).
 
 | Script | Rôle |
 |---|---|
@@ -81,8 +87,7 @@ Toutes ces valeurs sont **publiques**, car elles sont lues par le navigateur. N�
 |---|---|
 | `VITE_API_URL` | URL de l’API (par défaut `http://localhost:3000/api/v1`) |
 | `VITE_GOOGLE_CLIENT_ID` | ID client OAuth Google (sinon le bouton Google est désactivé) |
-| `VITE_APPLE_CLIENT_ID` / `VITE_APPLE_REDIRECT_URI` | Sign in with Apple (HTTPS et vrai domaine obligatoires) |
-| `VITE_DEMO_MODE` | `true` pour garder le compte démo dans un build. Le compte démo est toujours actif avec `npm run dev`. |
+| `VITE_DEMO_MODE` | `true` pour afficher le bouton du compte démo dans un build. Toujours affiché avec `npm run dev`. |
 
 ---
 
@@ -100,30 +105,30 @@ front/src/
 │   ├── report/       Signalements
 │   └── ui/           Modal, Menu, Toaster, ThemeToggle…
 └── lib/
-    ├── demoStore.js  Données et actions du mode démo (à remplacer par l'API)
+    ├── store.js      État de l'application et actions, via l'API
     ├── auth.js, api.js, session.js
     └── theme.js, images.js, mediaDb.js…
 ```
 
-Toutes les actions de l’application (publier, réagir, ajouter un ami…) passent par `lib/demoStore.js`. Pour brancher l’API, il suffit de remplacer ces fonctions par des appels HTTP (`POST /posts`, `PATCH /users/me`, etc.). Les composants n’ont pas besoin de changer.
+Toutes les actions de l’application (publier, réagir, ajouter un ami…) passent par `lib/store.js`, qui appelle l’API (`POST /posts`, `PATCH /users/me`, etc.). Les photos choisies sont envoyées sur Cloudinary via `POST /media` avant publication.
 
 ---
 
 ## Sécurité
 
-- L’access token reste en mémoire et n’est jamais stocké dans `localStorage`. Le refresh token est prévu dans un cookie `httpOnly` posé par l’API.
+- L’access token reste en mémoire et n’est jamais stocké dans `localStorage`. Le refresh token est dans un cookie `httpOnly` posé par l’API, renouvelé à chaque usage.
 - Le fichier `.env` est ignoré par Git ; utilisez `.env.example` comme modèle.
-- Le compte démo et ses identifiants sont visibles dans le code : ne l’activez pas en production (`VITE_DEMO_MODE` vide).
+- Le compte démo et ses identifiants sont visibles dans le code : ne lancez pas `db:seed` en production et laissez `VITE_DEMO_MODE` vide.
 
 ---
 
 ## Feuille de route
 
 - [x] Page d’accueil, thèmes clair et sombre
-- [x] Inscription, connexion, Google et Apple (côté client)
-- [x] Fil, stories, amis, loops, événements, photos, profil (mode démo)
+- [x] Inscription, connexion et Google
+- [x] Fil, stories, amis, loops, événements, photos, profil
 - [x] Signalements
-- [ ] API NestJS et base de données
+- [x] API NestJS, base Neon, stockage Cloudinary
 - [ ] Messagerie et appels
 - [ ] Notifications en temps réel
 - [ ] Application mobile

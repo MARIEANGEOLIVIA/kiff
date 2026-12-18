@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9f0dc192-f151-4f89-9f58-6d8956b6614d",
+  "prevIds": [
+    "a16966d0-e187-4c23-b34e-644ebf38d97a"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "users"
+      ],
+      "writes": [
+        "s|uq|public.users.users_apple_id_key",
+        "n|uq|public.users.users_apple_id_key",
+        "e|uq|public.users.users_apple_id_key",
+        "n|con|public.users.users_apple_id_key",
+        "n|rel|public.users_apple_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public",
+        "e|col|public.users.apple_id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.users.apple_id"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "apple_id"
+      ],
+      "writes": [
+        "s|col|public.users.apple_id",
+        "n|col|public.users.apple_id",
+        "e|col|public.users.apple_id"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"users\",\"apple_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"users\",\"users_apple_id_key\"]"
+    }
+  ]
+}

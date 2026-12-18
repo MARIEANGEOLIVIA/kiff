@@ -1,10 +1,11 @@
 import { Suspense, lazy } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { MotionConfig } from 'motion/react'
 import { GOOGLE_CLIENT_ID } from './lib/env'
 import ReportProvider from './components/report/ReportProvider'
 import ThemeProvider from './components/ThemeProvider'
+import { PageLoader } from './components/ui/KiffLoader'
 
 // Découpage du code par route : chaque page est chargée à la demande.
 const Landing = lazy(() => import('./pages/Landing'))
@@ -20,7 +21,7 @@ const Profile = lazy(() => import('./pages/Profile'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
-  return <div className="min-h-svh bg-bg" aria-busy="true" />
+  return <PageLoader fullScreen />
 }
 
 export default function App() {
@@ -41,6 +42,8 @@ export default function App() {
               <Route path="/evenements" element={<Events />} />
               <Route path="/photos" element={<Photos />} />
               <Route path="/profil" element={<Profile />} />
+              {/* Ancienne adresse de premier passage : redirige vers le profil. */}
+              <Route path="/onboarding" element={<Navigate to="/profil" replace />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

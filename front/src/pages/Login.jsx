@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'motion/react'
-import { AtSign, Eye, EyeOff, Loader2, Lock, Sparkles } from 'lucide-react'
+import { AtSign, CheckCircle2, Eye, EyeOff, Lock, Sparkles } from 'lucide-react'
+import KiffLoader from '../components/ui/KiffLoader'
 import AuthLayout from '../components/auth/AuthLayout'
 import { ErrorAlert, Field } from '../components/auth/FormField'
-import { AppleButton, GoogleButton } from '../components/auth/SocialButtons'
+import { GoogleButton } from '../components/auth/SocialButtons'
 import { borderFor, inputClass } from '../lib/formStyles'
-import { loginWithApple, loginWithGoogle, loginWithPassword } from '../lib/auth'
+import { loginWithGoogle, loginWithPassword, resendVerification } from '../lib/auth'
 import { DEMO_ACCOUNT, DEMO_ENABLED } from '../lib/demo'
 
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/
@@ -35,9 +36,14 @@ const item = {
 
 export default function Login() {
   const navigate = useNavigate()
+  // Retour du lien de vérification envoyé par email : ?verified=1 (ok) ou 0 (lien invalide ou expiré).
+  const verified = useSearchParams()[0].get('verified')
   const [showPassword, setShowPassword] = useState(false)
   const [serverError, setServerError] = useState('')
   const [socialLoading, setSocialLoading] = useState(false)
+  // Compte pas encore activé (403) : email à qui renvoyer le lien de confirmation.
+  const [unverified, setUnverified] = useState(null)
+  const [resent, setResent] = useState(false)
 
   const {
     register,
@@ -53,23 +59,33 @@ export default function Login() {
   const run = async (fn) => {
     setServerError('')
     try {
-      const data = await fn()
-      // Compte créé à l'instant via Google ou Apple : premier paramétrage du profil.
-      navigate(data?.isNewUser ? '/onboarding' : '/home', { replace: true })
+      await fn()
+      // Connecté : direction le fil d'actualité (un nouveau compte y voit sa liste « profil à compléter »).
+      navigate('/home', { replace: true })
     } catch (err) {
       setServerError(err?.message || 'Une erreur est survenue.')
     }
   }
 
-  const onSubmit = (values) => run(() => loginWithPassword(values))
+  const onSubmit = (values) =>
+    run(async () => {
+      setUnverified(null)
+      try {
+        return await loginWithPassword(values)
+      } catch (err) {
+        if (err?.status === 403 && values.identifier.includes('@')) {
+          setUnverified(values.identifier.trim().toLowerCase())
+          setResent(false)
+        }
+        throw err
+      }
+    })
 
   const onGoogle = async (credential) => {
     setSocialLoading(true)
     await run(() => loginWithGoogle(credential))
     setSocialLoading(false)
   }
-
-  const onApple = (payload) => run(() => loginWithApple(payload))
 
   const busy = isSubmitting || socialLoading
 
@@ -87,6 +103,17 @@ export default function Login() {
         <motion.p variants={item} className="text-muted">
           Connectez-vous pour retrouver vos proches.
         </motion.p>
+
+        {verified === '1' && (
+          <motion.p variants={item} role="status" className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm text-fg">
+            <CheckCircle2 size={18} className="shrink-0 text-emerald-500" aria-hidden="true" /> Adresse email confirmée : vous pouvez vous connecter.
+          </motion.p>
+        )}
+        {verified === '0' && (
+          <motion.p variants={item} role="alert" className="mt-5 rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm text-fg">
+            Ce lien de vérification est invalide ou a expiré. Connectez-vous : connectez-vous avec votre email : si le compte n’est pas encore activé, vous pourrez recevoir un nouveau lien.
+          </motion.p>
+        )}
 
         {DEMO_ENABLED && (
           <motion.div variants={item} className="mt-5 flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/10 p-3 text-sm">
@@ -110,7 +137,6 @@ export default function Login() {
 
         <motion.div variants={item} className="mt-6 space-y-3">
           <GoogleButton onCredential={onGoogle} onError={setServerError} />
-          <AppleButton onAuthorized={onApple} onError={setServerError} />
         </motion.div>
 
         <motion.div variants={item} className="my-5 flex items-center gap-4 text-xs uppercase tracking-wider text-muted">
@@ -174,6 +200,16 @@ export default function Login() {
           </motion.label>
 
           <ErrorAlert message={serverError} />
+          {unverified && (
+            <button
+              type="button"
+              disabled={resent}
+              onClick={() => resendVerification(unverified).then(() => setResent(true), () => setServerError('Envoi impossible. Réessayez.'))}
+              className="text-sm font-semibold text-primary hover:underline disabled:opacity-60"
+            >
+              {resent ? 'Nouveau lien envoyé ✓' : 'Renvoyer l’email de confirmation'}
+            </button>
+          )}
 
           <motion.button
             variants={item}
@@ -182,7 +218,7 @@ export default function Login() {
             whileTap={{ scale: 0.98 }}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-on-primary shadow-lg shadow-glow transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-70"
           >
-            {isSubmitting && <Loader2 size={18} className="animate-spin" />}
+            {isSubmitting && <KiffLoader size={18} />}
             {isSubmitting ? 'Connexion…' : 'Se connecter'}
           </motion.button>
         </form>

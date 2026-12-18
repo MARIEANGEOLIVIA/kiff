@@ -1,0 +1,65 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
+import { z } from 'zod';
+import { mediaUrl, paginationQuery, uuidParam } from '../common/schemas.js';
+import { LoopsService } from './loops.service.js';
+
+export const MAX_CAPTION_LENGTH = 300;
+const caption = z.string().trim().max(MAX_CAPTION_LENGTH, `${MAX_CAPTION_LENGTH} caractères maximum.`);
+const createLoopSchema = z.object({ kind: z.enum(['video', 'image']), src: mediaUrl, caption: caption.default(''), sound: z.string().trim().max(80).optional() });
+const updateLoopSchema = z.object({ caption });
+const listQuery = paginationQuery.extend({ view: z.enum(['all', 'mine', 'saved']).default('all') });
+
+@Controller('loops')
+export class LoopsController {
+  constructor(private readonly loopsService: LoopsService) {}
+
+  @Get()
+  list(@CurrentUser('id') userId: string, @Query({ schema: listQuery }) q: z.infer<typeof listQuery>) {
+    return this.loopsService.list(userId, q.limit, q.cursor, q.view);
+  }
+
+  @Post()
+  create(@CurrentUser('id') userId: string, @Body({ schema: createLoopSchema }) body: z.infer<typeof createLoopSchema>) {
+    return this.loopsService.create(userId, body);
+  }
+
+  @Patch(':id')
+  update(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: updateLoopSchema }) body: z.infer<typeof updateLoopSchema>) {
+    return this.loopsService.update(userId, id, body.caption);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    await this.loopsService.remove(userId, id);
+  }
+
+  @Put(':id/like')
+  like(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    return this.loopsService.like(userId, id);
+  }
+
+  @Delete(':id/like')
+  unlike(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    return this.loopsService.unlike(userId, id);
+  }
+
+  @Put(':id/save')
+  @HttpCode(204)
+  async save(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    await this.loopsService.save(userId, id);
+  }
+
+  @Delete(':id/save')
+  @HttpCode(204)
+  async unsave(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    await this.loopsService.unsave(userId, id);
+  }
+
+  @Post(':id/view')
+  @HttpCode(204)
+  async view(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    await this.loopsService.view(userId, id);
+  }
+}

@@ -1,25 +1,26 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  Bell, CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MoreHorizontal, RotateCcw, Search,
+  Bell, CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MoreHorizontal, RefreshCw, Search,
   SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
-import { clearSession } from '../../lib/session'
+import { PageLoader } from '../ui/KiffLoader'
+import { logout as apiLogout } from '../../lib/auth'
+import { getAccessToken, refreshSession } from '../../lib/session'
 import { Logo } from '../landing/Header'
 import Avatar from '../ui/Avatar'
 import Menu from '../ui/Menu'
 import ThemeToggle from '../ui/ThemeToggle'
 import Toaster from '../ui/Toaster'
-import ConfirmDialog from '../ui/ConfirmDialog'
 import { useReport } from '../../lib/reportContext'
-import { ME_KEY, cancelRequest, person, profileChecklist, resetDemo, sendRequest, suggestionsFrom, useDemo } from '../../lib/demoStore'
+import { ME_KEY, cancelRequest, loadAll, person, profileChecklist, sendRequest, suggestionsFrom, useDemo } from '../../lib/store'
 import { toast } from '../../lib/toast'
 
 /*
  * Cadre commun des pages connectées : en-tête, navigation (gauche / barre mobile),
  * colonne de droite (suggestions d'amis, prochain événement).
- * Mode démonstration : toutes les données viennent de lib/demoStore.js.
+ * Données servies par l’API (lib/store.js). Sans session valide, retour à la page de connexion.
  */
 
 const NAV = [
@@ -195,11 +196,45 @@ export default function AppShell() {
   useDemo((s) => s.profile)
   const me = person(ME_KEY)
   const requestCount = useDemo((s) => s.requests.length)
-  const [confirmReset, setConfirmReset] = useState(false)
+  const status = useDemo((s) => s.status)
 
-  const logout = () => {
-    clearSession()
+  // Rechargement de la page : l'access token (en mémoire) est perdu, le cookie httpOnly en redonne un.
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      if (!getAccessToken() && !(await refreshSession())) {
+        if (alive) navigate('/login', { replace: true })
+        return
+      }
+      if (status === 'idle') await loadAll().catch(() => {})
+    })()
+    return () => {
+      alive = false
+    }
+    // Une seule fois au montage du cadre connecté.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const logout = async () => {
+    await apiLogout()
     navigate('/', { replace: true })
+  }
+
+  if (status !== 'ready') {
+    return (
+      <div className="grid min-h-svh place-items-center bg-bg text-fg">
+        {status === 'error' ? (
+          <div className="space-y-4 text-center">
+            <p className="text-muted">Impossible de charger vos données.</p>
+            <button type="button" onClick={() => loadAll().catch(() => {})} className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-on-primary">
+              <RefreshCw size={16} /> Réessayer
+            </button>
+          </div>
+        ) : (
+          <PageLoader />
+        )}
+      </div>
+    )
   }
 
   return (
@@ -229,7 +264,6 @@ export default function AppShell() {
                 { label: 'Mon profil', icon: UserCircle, onSelect: () => navigate('/profil') },
                 { label: 'Mes publications', icon: SquarePen, onSelect: () => navigate('/home?vue=mes-publications') },
                 { label: 'Signaler un problème', icon: Flag, onSelect: reportProblem },
-                { label: 'Réinitialiser la démo', icon: RotateCcw, onSelect: () => setConfirmReset(true) },
                 { label: 'Se déconnecter', icon: LogOut, danger: true, onSelect: logout },
               ]}
             />
@@ -262,7 +296,7 @@ export default function AppShell() {
         </aside>
 
         <main className="min-w-0">
-          <Suspense fallback={<div className="h-40" aria-busy="true" />}>
+          <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>
         </main>
@@ -285,18 +319,6 @@ export default function AppShell() {
         ))}
       </nav>
 
-      <ConfirmDialog
-        open={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        title="Réinitialiser la démo ?"
-        description="Vos publications, commentaires, réactions, stories, loops, événements et photos de démonstration seront effacés."
-        confirmLabel="Réinitialiser"
-        onConfirm={() => {
-          resetDemo()
-          navigate('/home')
-          toast('Démo réinitialisée')
-        }}
-      />
       <Toaster />
     </div>
   )

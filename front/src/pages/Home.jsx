@@ -7,12 +7,11 @@ import Composer from '../components/feed/Composer'
 import PostCard from '../components/feed/PostCard'
 import Stories from '../components/feed/Stories'
 import { Empty, Tabs } from '../components/app/PageHeader'
-import { ME_KEY, person, useDemo } from '../lib/demoStore'
+import { ME_KEY, person, useDemo } from '../lib/store'
 import { useNow } from '../lib/toast'
 
 /*
- * Fil d'actualité, en mode démonstration : tout fonctionne sans API.
- * Publications, commentaires, réactions et stories sont stockés dans le navigateur (lib/demoStore.js).
+ * Fil d'actualité : publications, commentaires, réactions et stories viennent de l'API (lib/store.js).
  * ?vue=mes-publications | enregistres filtre le fil.
  */
 

@@ -1,0 +1,331 @@
+import { sql } from 'drizzle-orm';
+import { boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+
+/*
+ * Kiff database schema (PostgreSQL / Neon).
+ * After every change: npm run db:generate -- --name=<what-changed>, then read and commit the SQL in ./drizzle.
+ */
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+export type Visibility = 'public' | 'friends' | 'me';
+export type ProfileVisibility = Record<'birthDate' | 'gender' | 'relationship' | 'hometown', Visibility>;
+
+export const DEFAULT_VISIBILITY: ProfileVisibility = {
+  birthDate: 'friends',
+  gender: 'friends',
+  relationship: 'friends',
+  hometown: 'public',
+};
+
+export const users = pgTable('users', {
+  id: uuid().primaryKey().defaultRandom(),
+  email: text().notNull().unique(), // always lower-case
+  username: text().notNull().unique(), // the "handle", lower-case
+  passwordHash: text('password_hash'),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  googleId: text('google_id').unique(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull().default(''),
+  photo: text(),
+  cover: text(),
+  bio: text().notNull().default(''),
+  city: text().notNull().default(''),
+  country: text().notNull().default(''),
+  hometown: text().notNull().default(''),
+  birthDate: date('birth_date', { mode: 'string' }),
+  gender: text().notNull().default(''),
+  pronouns: text().notNull().default(''),
+  relationship: text().notNull().default(''),
+  jobTitle: text('job_title').notNull().default(''),
+  work: text().notNull().default(''),
+  school: text().notNull().default(''),
+  website: text().notNull().default(''),
+  languages: text().array().notNull().default(sql`'{}'::text[]`),
+  interests: text().array().notNull().default(sql`'{}'::text[]`),
+  visibility: jsonb().$type<ProfileVisibility>().notNull().default(DEFAULT_VISIBILITY),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Refresh tokens (httpOnly cookie), stored as SHA-256. A family = one sign-in; reuse revokes the family. */
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    familyId: uuid('family_id').notNull(),
+    persistent: boolean().notNull().default(true),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('refresh_tokens_user_idx').on(t.userId), index('refresh_tokens_family_idx').on(t.familyId)],
+);
+
+/** One-time email verification tokens, stored as SHA-256. */
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('email_tokens_user_idx').on(t.userId)],
+);
+
+export const posts = pgTable(
+  'posts',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text().notNull().default(''),
+    photos: text().array().notNull().default(sql`'{}'::text[]`),
+    createdAt: createdAt(),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+  },
+  (t) => [index('posts_created_idx').on(t.createdAt, t.id), index('posts_author_idx').on(t.authorId, t.createdAt)],
+);
+
+export const REACTION_TYPES = ['love', 'fire', 'haha', 'wow', 'sad', 'clap'] as const;
+export type ReactionType = (typeof REACTION_TYPES)[number];
+
+export const postReactions = pgTable(
+  'post_reactions',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text().$type<ReactionType>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text().notNull(),
+    createdAt: createdAt(),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+  },
+  (t) => [index('comments_post_idx').on(t.postId, t.createdAt)],
+);
+
+export const savedPosts = pgTable(
+  'saved_posts',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.postId] })],
+);
+
+export const stories = pgTable(
+  'stories',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    photo: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('stories_created_idx').on(t.createdAt)],
+);
+
+export const storyViews = pgTable(
+  'story_views',
+  {
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.storyId, t.userId] })],
+);
+
+/** A friendship is an accepted request, in either direction. */
+export const friendRequests = pgTable(
+  'friend_requests',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    fromId: uuid('from_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toId: uuid('to_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text().$type<'pending' | 'accepted'>().notNull().default('pending'),
+    createdAt: createdAt(),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+  },
+  (t) => [unique('friend_requests_pair').on(t.fromId, t.toId), index('friend_requests_to_idx').on(t.toId, t.status)],
+);
+
+export const blocks = pgTable(
+  'blocks',
+  {
+    blockerId: uuid('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: uuid('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] })],
+);
+
+export const loops = pgTable(
+  'loops',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text().$type<'video' | 'image'>().notNull(),
+    src: text().notNull(),
+    caption: text().notNull().default(''),
+    sound: text().notNull().default(''),
+    views: integer().notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index('loops_created_idx').on(t.createdAt)],
+);
+
+export const loopLikes = pgTable(
+  'loop_likes',
+  {
+    loopId: uuid('loop_id')
+      .notNull()
+      .references(() => loops.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.loopId, t.userId] })],
+);
+
+export const loopSaves = pgTable(
+  'loop_saves',
+  {
+    loopId: uuid('loop_id')
+      .notNull()
+      .references(() => loops.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.loopId, t.userId] })],
+);
+
+export const events = pgTable(
+  'events',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    place: text().notNull(),
+    description: text().notNull().default(''),
+    cover: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('events_starts_idx').on(t.startsAt)],
+);
+
+export const eventRsvps = pgTable(
+  'event_rsvps',
+  {
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text().$type<'going' | 'interested'>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })],
+);
+
+export const albumPhotos = pgTable(
+  'album_photos',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    src: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('album_photos_owner_idx').on(t.ownerId, t.createdAt)],
+);
+
+/** Every uploaded file (Cloudinary or local disk), so the owner can be checked and the object deleted. */
+export const media = pgTable(
+  'media',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text().notNull().unique(),
+    url: text().notNull().unique(),
+    mime: text().notNull(),
+    size: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('media_owner_idx').on(t.ownerId)],
+);
+
+export const reports = pgTable(
+  'reports',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    reporterId: uuid('reporter_id').references(() => users.id, { onDelete: 'set null' }),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id'),
+    reason: text().notNull(),
+    details: text(),
+    context: jsonb().$type<Record<string, string>>(),
+    status: text().notNull().default('open'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('reports_status_idx').on(t.status, t.createdAt)],
+);
+
+export type UserRow = typeof users.$inferSelect;

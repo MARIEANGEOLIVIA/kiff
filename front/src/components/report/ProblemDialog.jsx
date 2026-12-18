@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
+import KiffLoader from '../ui/KiffLoader'
 import { ErrorAlert } from '../auth/FormField'
 import { PROBLEM_CATEGORIES, submitProblem } from '../../lib/reports'
 
@@ -101,7 +102,7 @@ export default function ProblemDialog({ onDone }) {
         disabled={sending}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-on-primary shadow-lg shadow-glow transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-70"
       >
-        {sending && <Loader2 size={18} className="animate-spin" />}
+        {sending && <KiffLoader size={18} />}
         {sending ? 'Envoi…' : 'Envoyer'}
       </button>
     </form>

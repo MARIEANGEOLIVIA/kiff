@@ -188,3 +188,66 @@ label[for],
     box-shadow: 0 0 0 18px transparent;
   }
 }
+
+/* ---------- Chargement Kiff (components/ui/KiffLoader.jsx) ---------- */
+.kiff-loader {
+  display: inline-block;
+  flex-shrink: 0;
+  aspect-ratio: 360 / 232;
+  vertical-align: middle;
+  -webkit-mask: url('/images/logo-kiff.png') center / contain no-repeat;
+  mask: url('/images/logo-kiff.png') center / contain no-repeat;
+  --kl-base: var(--primary);
+  --kl-shine: var(--grad-to);
+  background: linear-gradient(105deg, var(--kl-base) 0 38%, var(--kl-shine) 50%, var(--kl-base) 62% 100%);
+  background-size: 300% 100%;
+  animation:
+    kiff-shine 1.4s ease-in-out infinite,
+    kiff-breathe 1.4s ease-in-out infinite;
+}
+.kiff-loader--current {
+  --kl-base: currentColor;
+  --kl-shine: color-mix(in srgb, currentColor 30%, transparent);
+}
+.kiff-bar {
+  position: relative;
+  width: 7rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--border);
+}
+.kiff-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--grad-from), var(--grad-to));
+  animation: kiff-bar 1.2s ease-in-out infinite;
+}
+@keyframes kiff-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes kiff-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.92);
+  }
+}
+@keyframes kiff-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}

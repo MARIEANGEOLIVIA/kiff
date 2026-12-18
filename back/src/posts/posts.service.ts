@@ -1,0 +1,235 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, asc, count, desc, eq, inArray, lt, notInArray, or, type SQL } from 'drizzle-orm';
+import { personColumns, toPerson } from '../common/person.js';
+import { decodeCursor, encodeCursor } from '../common/schemas.js';
+import type { Database } from '../db/database.js';
+import { comments, postReactions, posts, type ReactionType, savedPosts, users } from '../db/schema.js';
+import { MediaService } from '../media/media.service.js';
+import { RelationsService } from '../social/relations.service.js';
+import type { CreatePost, ListPostsQuery, UpdatePost } from './posts.schemas.js';
+
+type PostRow = typeof posts.$inferSelect;
+
+@Injectable()
+export class PostsService {
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly relations: RelationsService,
+    private readonly mediaService: MediaService,
+  ) {}
+
+  async list(viewerId: string, q: ListPostsQuery) {
+    const hidden = await this.relations.hiddenIds(viewerId);
+    const conditions: (SQL | undefined)[] = [hidden.length ? notInArray(posts.authorId, hidden) : undefined];
+    if (q.view === 'mine') conditions.push(eq(posts.authorId, viewerId));
+    if (q.view === 'user') {
+      if (!q.userId) throw new BadRequestException('userId est requis avec view=user.');
+      conditions.push(eq(posts.authorId, q.userId));
+    }
+    const cursor = decodeCursor(q.cursor);
+    if (cursor) conditions.push(or(lt(posts.createdAt, cursor.createdAt), and(eq(posts.createdAt, cursor.createdAt), lt(posts.id, cursor.id))));
+
+    const base = this.db.select({ post: posts }).from(posts);
+    const query =
+      q.view === 'saved'
+        ? base.innerJoin(savedPosts, and(eq(savedPosts.postId, posts.id), eq(savedPosts.userId, viewerId)))
+        : base;
+    const rows = await query
+      .where(and(...conditions))
+      .orderBy(desc(posts.createdAt), desc(posts.id))
+      .limit(q.limit + 1);
+    const page = rows.slice(0, q.limit).map((r) => r.post);
+    const last = page[page.length - 1];
+    return {
+      items: await this.hydrate(viewerId, page, hidden),
+      nextCursor: rows.length > q.limit && last ? encodeCursor(last.createdAt, last.id) : null,
+    };
+  }
+
+  async findOne(viewerId: string, id: string) {
+    const post = await this.visiblePost(viewerId, id);
+    const [item] = await this.hydrate(viewerId, [post]);
+    return item;
+  }
+
+  async create(authorId: string, input: CreatePost) {
+    const [post] = await this.db.insert(posts).values({ authorId, text: input.text, photos: input.photos }).returning();
+    const [item] = await this.hydrate(authorId, [post!]);
+    return item;
+  }
+
+  async update(userId: string, id: string, input: UpdatePost) {
+    const before = await this.ownPost(userId, id);
+    const text = input.text ?? before.text;
+    const photos = input.photos ?? before.photos;
+    if (!text && photos.length === 0) throw new BadRequestException('Écrivez un texte ou ajoutez une photo.');
+    const [post] = await this.db.update(posts).set({ text, photos, editedAt: new Date() }).where(eq(posts.id, id)).returning();
+    await this.mediaService.release(userId, before.photos.filter((p) => !photos.includes(p)));
+    const [item] = await this.hydrate(userId, [post!]);
+    return item;
+  }
+
+  async remove(userId: string, id: string) {
+    const post = await this.ownPost(userId, id);
+    await this.db.delete(posts).where(eq(posts.id, id));
+    await this.mediaService.release(userId, post.photos);
+  }
+
+  /** Sets (or changes) the viewer's reaction. */
+  async react(userId: string, postId: string, type: ReactionType) {
+    await this.visiblePost(userId, postId);
+    await this.db
+      .insert(postReactions)
+      .values({ postId, userId, type })
+      .onConflictDoUpdate({ target: [postReactions.postId, postReactions.userId], set: { type, createdAt: new Date() } });
+    return this.reactionState(userId, postId);
+  }
+
+  async unreact(userId: string, postId: string) {
+    await this.visiblePost(userId, postId);
+    await this.db.delete(postReactions).where(and(eq(postReactions.postId, postId), eq(postReactions.userId, userId)));
+    return this.reactionState(userId, postId);
+  }
+
+  async save(userId: string, postId: string) {
+    await this.visiblePost(userId, postId);
+    await this.db.insert(savedPosts).values({ userId, postId }).onConflictDoNothing();
+  }
+
+  async unsave(userId: string, postId: string) {
+    await this.db.delete(savedPosts).where(and(eq(savedPosts.userId, userId), eq(savedPosts.postId, postId)));
+  }
+
+  /* ---------- Comments ---------- */
+
+  async listComments(viewerId: string, postId: string) {
+    await this.visiblePost(viewerId, postId);
+    return (await this.commentsFor(viewerId, [postId])).get(postId) ?? [];
+  }
+
+  async addComment(authorId: string, postId: string, text: string) {
+    await this.visiblePost(authorId, postId);
+    const [c] = await this.db.insert(comments).values({ postId, authorId, text }).returning();
+    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
+    return toComment(c!, toPerson(author!));
+  }
+
+  async editComment(userId: string, postId: string, commentId: string, text: string) {
+    const c = await this.findComment(postId, commentId);
+    if (c.authorId !== userId) throw new ForbiddenException('Vous ne pouvez modifier que vos propres commentaires.');
+    const [updated] = await this.db.update(comments).set({ text, editedAt: new Date() }).where(eq(comments.id, commentId)).returning();
+    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, userId));
+    return toComment(updated!, toPerson(author!));
+  }
+
+  /** The comment's author or the post's author may delete it. */
+  async deleteComment(userId: string, postId: string, commentId: string) {
+    const c = await this.findComment(postId, commentId);
+    if (c.authorId !== userId) {
+      const [post] = await this.db.select({ authorId: posts.authorId }).from(posts).where(eq(posts.id, postId));
+      if (post?.authorId !== userId) throw new ForbiddenException('Vous ne pouvez pas supprimer ce commentaire.');
+    }
+    await this.db.delete(comments).where(eq(comments.id, commentId));
+  }
+
+  /* ---------- Helpers ---------- */
+
+  private async findComment(postId: string, commentId: string) {
+    const [c] = await this.db
+      .select()
+      .from(comments)
+      .where(and(eq(comments.id, commentId), eq(comments.postId, postId)))
+      .limit(1);
+    if (!c) throw new NotFoundException('Commentaire introuvable.');
+    return c;
+  }
+
+  private async visiblePost(viewerId: string, id: string): Promise<PostRow> {
+    const [post] = await this.db.select().from(posts).where(eq(posts.id, id)).limit(1);
+    if (!post || (post.authorId !== viewerId && (await this.relations.isBlockedBetween(viewerId, post.authorId)))) {
+      throw new NotFoundException('Publication introuvable.');
+    }
+    return post;
+  }
+
+  private async ownPost(userId: string, id: string): Promise<PostRow> {
+    const post = await this.visiblePost(userId, id);
+    if (post.authorId !== userId) throw new ForbiddenException('Vous ne pouvez modifier que vos propres publications.');
+    return post;
+  }
+
+  private async reactionState(userId: string, postId: string) {
+    const counts = await this.db
+      .select({ type: postReactions.type, n: count() })
+      .from(postReactions)
+      .where(eq(postReactions.postId, postId))
+      .groupBy(postReactions.type);
+    const [mine] = await this.db
+      .select({ type: postReactions.type })
+      .from(postReactions)
+      .where(and(eq(postReactions.postId, postId), eq(postReactions.userId, userId)));
+    return { reactions: Object.fromEntries(counts.map((c) => [c.type, Number(c.n)])), myReaction: mine?.type ?? null };
+  }
+
+  private async commentsFor(viewerId: string, postIds: string[], knownHidden?: string[]) {
+    const byPost = new Map<string, ReturnType<typeof toComment>[]>();
+    if (!postIds.length) return byPost;
+    const hidden = knownHidden ?? (await this.relations.hiddenIds(viewerId));
+    const rows = await this.db
+      .select({ comment: comments, author: personColumns })
+      .from(comments)
+      .innerJoin(users, eq(users.id, comments.authorId))
+      .where(and(inArray(comments.postId, postIds), hidden.length ? notInArray(comments.authorId, hidden) : undefined))
+      .orderBy(asc(comments.createdAt), asc(comments.id));
+    for (const r of rows) {
+      const list = byPost.get(r.comment.postId) ?? [];
+      list.push(toComment(r.comment, toPerson(r.author)));
+      byPost.set(r.comment.postId, list);
+    }
+    return byPost;
+  }
+
+  /** Adds author, reaction counts, the viewer's reaction, saved flag and comments: 5 queries per page, not per post. */
+  private async hydrate(viewerId: string, rows: PostRow[], hidden?: string[]) {
+    if (!rows.length) return [];
+    const ids = rows.map((p) => p.id);
+    const authorIds = [...new Set(rows.map((p) => p.authorId))];
+    const [authors, counts, mine, saved, commentMap] = await Promise.all([
+      this.db.select(personColumns).from(users).where(inArray(users.id, authorIds)),
+      this.db
+        .select({ postId: postReactions.postId, type: postReactions.type, n: count() })
+        .from(postReactions)
+        .where(inArray(postReactions.postId, ids))
+        .groupBy(postReactions.postId, postReactions.type),
+      this.db
+        .select({ postId: postReactions.postId, type: postReactions.type })
+        .from(postReactions)
+        .where(and(inArray(postReactions.postId, ids), eq(postReactions.userId, viewerId))),
+      this.db
+        .select({ postId: savedPosts.postId })
+        .from(savedPosts)
+        .where(and(inArray(savedPosts.postId, ids), eq(savedPosts.userId, viewerId))),
+      this.commentsFor(viewerId, ids, hidden),
+    ]);
+    const authorById = new Map(authors.map((a) => [a.id, toPerson(a)]));
+    const savedSet = new Set(saved.map((s) => s.postId));
+    const myReaction = new Map(mine.map((m) => [m.postId, m.type]));
+    return rows.map((p) => ({
+      id: p.id,
+      author: authorById.get(p.authorId)!,
+      text: p.text,
+      photos: p.photos,
+      createdAt: p.createdAt,
+      editedAt: p.editedAt,
+      reactions: Object.fromEntries(counts.filter((c) => c.postId === p.id).map((c) => [c.type, Number(c.n)])),
+      myReaction: myReaction.get(p.id) ?? null,
+      saved: savedSet.has(p.id),
+      comments: commentMap.get(p.id) ?? [],
+    }));
+  }
+}
+
+function toComment(c: typeof comments.$inferSelect, author: ReturnType<typeof toPerson>) {
+  return { id: c.id, postId: c.postId, author, text: c.text, createdAt: c.createdAt, editedAt: c.editedAt };
+}
