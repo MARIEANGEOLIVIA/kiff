@@ -1,0 +1,62 @@
+import { Suspense, lazy } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { GoogleOAuthProvider } from '@react-oauth/google'
+import { MotionConfig } from 'motion/react'
+import { GOOGLE_CLIENT_ID } from './lib/env'
+import ReportProvider from './components/report/ReportProvider'
+import ThemeProvider from './components/ThemeProvider'
+
+// Découpage du code par route : chaque page est chargée à la demande.
+const Landing = lazy(() => import('./pages/Landing'))
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const AppShell = lazy(() => import('./components/app/AppShell'))
+const Home = lazy(() => import('./pages/Home'))
+const Friends = lazy(() => import('./pages/Friends'))
+const Loops = lazy(() => import('./pages/Loops'))
+const Events = lazy(() => import('./pages/Events'))
+const Photos = lazy(() => import('./pages/Photos'))
+const Profile = lazy(() => import('./pages/Profile'))
+const NotFound = lazy(() => import('./pages/NotFound'))
+
+function PageFallback() {
+  return <div className="min-h-svh bg-bg" aria-busy="true" />
+}
+
+export default function App() {
+  const routes = (
+    <BrowserRouter>
+      {/* Signalements (compte, contenu, problème) disponibles sur toutes les pages via useReport(). */}
+      <ReportProvider>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            {/* Pages connectées : cadre commun (en-tête, navigation, colonnes). */}
+            <Route element={<AppShell />}>
+              <Route path="/home" element={<Home />} />
+              <Route path="/amis" element={<Friends />} />
+              <Route path="/loops" element={<Loops />} />
+              <Route path="/evenements" element={<Events />} />
+              <Route path="/photos" element={<Photos />} />
+              <Route path="/profil" element={<Profile />} />
+            </Route>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </ReportProvider>
+    </BrowserRouter>
+  )
+
+  return (
+    // Mode clair / sombre disponible partout via useTheme().
+    <ThemeProvider>
+      {/* Les animations Motion respectent prefers-reduced-motion. */}
+      <MotionConfig reducedMotion="user">
+        {/* Le fournisseur Google n'est monté que si le client ID est configuré. */}
+        {GOOGLE_CLIENT_ID ? <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{routes}</GoogleOAuthProvider> : routes}
+      </MotionConfig>
+    </ThemeProvider>
+  )
+}

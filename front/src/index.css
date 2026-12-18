@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+/*
+ * Thème Kiff « Ciel » : clair, bleu ciel (#B5D9F3) + blanc, texte marine.
+ * Toute couleur passe par ces variables (tokens), jamais en dur dans les composants.
+ */
+:root {
+  --bg: #f3f9fe;
+  --bg-2: #d6ebfa;
+  --surface: rgb(255 255 255 / 0.75);
+  --surface-strong: #ffffff;
+  --border: rgb(1 28 64 / 0.09);
+  --text: #011c40;
+  --muted: #26658c;
+  --primary: #26658c;
+  --primary-strong: #023859;
+  --accent: #54acbf;
+  --on-primary: #ffffff;
+  --glow: rgb(181 217 243 / 0.9);
+  --grad-from: #023859;
+  --grad-via: #26658c;
+  --grad-to: #54acbf;
+  --phone-frame: #011c40;
+  --phone-screen: #ffffff;
+  --card: #ffffff;
+  color-scheme: light;
+}
+
+/* Mode sombre : palette marine (#011C40 / #023859 / #26658C / #54ACBF / #A7EBF2). */
+[data-theme="dark"] {
+  --bg: #011c40;
+  --bg-2: #023859;
+  --surface: rgb(167 235 242 / 0.06);
+  --surface-strong: rgb(167 235 242 / 0.1);
+  --border: rgb(167 235 242 / 0.16);
+  --text: #eafcfe;
+  --muted: #a7ebf2;
+  --primary: #54acbf;
+  --primary-strong: #a7ebf2;
+  --accent: #26658c;
+  --on-primary: #011c40;
+  --glow: rgb(84 172 191 / 0.45);
+  --grad-from: #a7ebf2;
+  --grad-via: #54acbf;
+  --grad-to: #26658c;
+  --phone-frame: #00112a;
+  --phone-screen: #011c40;
+  --card: #023859;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-line: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-accent: var(--accent);
+  --color-on-primary: var(--on-primary);
+  --color-glow: var(--glow);
+  --color-grad-from: var(--grad-from);
+  --color-grad-via: var(--grad-via);
+  --color-grad-to: var(--grad-to);
+  --color-phone-frame: var(--phone-frame);
+  --color-phone-screen: var(--phone-screen);
+  --color-card: var(--card);
+  --color-sky: #b5d9f3;
+  --color-luna-50: #a7ebf2;
+  --color-luna-100: #54acbf;
+  --color-luna-200: #26658c;
+  --color-luna-300: #023859;
+  --color-luna-400: #011c40;
+
+  --font-display: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1.25rem;
+  --radius-xl2: 1.5rem;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.5s ease, color 0.5s ease;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.text-gradient {
+  background: linear-gradient(100deg, var(--grad-from), var(--grad-via) 45%, var(--grad-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  /* Flou modéré : un flou fort recalculé à chaque image de scroll coûte cher. */
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Curseur natif : main sur tout ce qui est cliquable (Tailwind 4 remet les boutons en « default »). */
+a,
+button,
+select,
+label[for],
+[role="button"],
+[role="tab"],
+[role="radio"] {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes story-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--glow);
+  }
+  100% {
+    box-shadow: 0 0 0 18px transparent;
+  }
+}

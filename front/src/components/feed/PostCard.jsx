@@ -1,0 +1,275 @@
+import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Send, SmilePlus, Trash2, UserX } from 'lucide-react'
+import Avatar from '../ui/Avatar'
+import Menu from '../ui/Menu'
+import ConfirmDialog from '../ui/ConfirmDialog'
+import Composer from './Composer'
+import Comments from './Comments'
+import { ME_KEY, REACTIONS, deletePost, person, react, toggleSave } from '../../lib/demoStore'
+import { formatCount, timeAgo } from '../../lib/format'
+import { useReport } from '../../lib/reportContext'
+import { toast } from '../../lib/toast'
+
+const byType = Object.fromEntries(REACTIONS.map((r) => [r.type, r]))
+
+/** Bouton « J'adore » + palette de réactions (survol, appui long ou bouton dédié). */
+function ReactionBar({ post }) {
+  const [open, setOpen] = useState(false)
+  const timer = useRef(null)
+  const root = useRef(null)
+  const current = post.myReaction ? byType[post.myReaction] : null
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onDown = (e) => !root.current?.contains(e.target) && setOpen(false)
+    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const pick = (type) => {
+    react(post.id, type)
+    setOpen(false)
+  }
+  const openSoon = () => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setOpen(true), 450)
+  }
+  const cancel = () => clearTimeout(timer.current)
+
+  return (
+    <div ref={root} className="relative flex items-center" onMouseEnter={openSoon} onMouseLeave={() => { cancel(); setOpen(false) }}>
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.85 }}
+        onClick={() => pick(current ? current.type : 'love')}
+        onTouchStart={openSoon}
+        onTouchEnd={cancel}
+        aria-pressed={Boolean(current)}
+        aria-label={current ? `Retirer la réaction ${current.label}` : 'J’adore'}
+        className={`flex items-center gap-1.5 rounded-full px-3 py-2 font-medium transition hover:bg-surface-strong ${current ? 'text-primary' : ''}`}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={current?.type ?? 'none'}
+            initial={{ scale: 0.3, rotate: -30 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 15 }}
+            className="grid h-5 w-5 place-items-center text-[17px] leading-none"
+          >
+            {current ? current.emoji : <Heart size={19} />}
+          </motion.span>
+        </AnimatePresence>
+        <span className="hidden sm:inline">{current ? current.label : 'J’adore'}</span>
+      </motion.button>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Choisir une réaction"
+        aria-expanded={open}
+        className="grid h-9 w-8 place-items-center rounded-full transition hover:bg-surface-strong"
+      >
+        <SmilePlus size={17} />
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="toolbar"
+            aria-label="Réactions"
+            initial={{ opacity: 0, y: 10, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.95 }}
+            className="absolute bottom-11 left-0 z-20 flex gap-1 rounded-full border border-line bg-bg p-1.5 shadow-2xl shadow-black/20"
+          >
+            {REACTIONS.map((r, i) => (
+              <motion.button
+                key={r.type}
+                type="button"
+                onClick={() => pick(r.type)}
+                aria-label={r.label}
+                title={r.label}
+                aria-pressed={post.myReaction === r.type}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0, transition: { delay: i * 0.03 } }}
+                whileHover={{ scale: 1.35, y: -4 }}
+                whileTap={{ scale: 0.9 }}
+                className={`grid h-10 w-10 place-items-center rounded-full text-2xl ${post.myReaction === r.type ? 'bg-primary/15' : ''}`}
+              >
+                {r.emoji}
+              </motion.button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function Photos({ photos }) {
+  if (!photos.length) return null
+  const n = photos.length
+  const layout = n === 1 ? 'max-h-[30rem]' : n === 2 ? 'h-72 grid-cols-2' : 'h-80 grid-cols-2 grid-rows-2'
+  return (
+    <div className={`mt-3 grid gap-1.5 overflow-hidden rounded-2xl ${layout}`}>
+      {photos.map((src, i) => (
+        <div key={`${i}-${src.slice(-24)}`} className={`relative overflow-hidden bg-surface-strong ${n === 3 && i === 0 ? 'row-span-2' : ''}`}>
+          {n === 1 ? (
+            <img src={src} alt="" loading="lazy" decoding="async" className="max-h-[30rem] w-full object-cover" />
+          ) : (
+            <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function PostCard({ post, now, index = 0 }) {
+  const { reportContent } = useReport()
+  const [showComments, setShowComments] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const author = person(post.author)
+  const mine = post.author === ME_KEY
+
+  const total = Object.values(post.reactions).reduce((a, b) => a + b, 0)
+  const top = Object.entries(post.reactions)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([t]) => byType[t]?.emoji)
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`)
+      toast('Lien copié')
+    } catch {
+      toast('Impossible de copier le lien.', { tone: 'error' })
+    }
+  }
+
+  const save = () => {
+    toggleSave(post.id)
+    toast(post.saved ? 'Retirée des enregistrements' : 'Publication enregistrée')
+  }
+
+  const items = mine
+    ? [
+        { label: 'Modifier', icon: Pencil, onSelect: () => setEditing(true) },
+        { label: 'Copier le lien', icon: Link2, onSelect: copyLink },
+        { label: 'Supprimer', icon: Trash2, danger: true, onSelect: () => setConfirm(true) },
+      ]
+    : [
+        { label: post.saved ? 'Retirer des enregistrements' : 'Enregistrer', icon: Bookmark, onSelect: save },
+        { label: 'Copier le lien', icon: Link2, onSelect: copyLink },
+        {
+          label: 'Signaler la publication',
+          icon: Flag,
+          danger: true,
+          onSelect: () => reportContent({ type: 'POST', id: post.id, label: `la publication de ${author.first}`, author: { id: author.handle, handle: author.handle } }),
+        },
+        {
+          label: `Signaler @${author.handle}`,
+          icon: UserX,
+          danger: true,
+          onSelect: () => reportContent({ type: 'USER', id: author.handle, handle: author.handle, label: `le compte @${author.handle}` }),
+        },
+      ]
+
+  return (
+    <motion.article
+      layout="position"
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.2 } }}
+      transition={{ delay: Math.min(index, 4) * 0.06 }}
+      className="rounded-[1.5rem] border border-line bg-surface p-4 sm:p-5"
+    >
+      <header className="flex items-center gap-3">
+        <Avatar person={author} size="h-11 w-11" />
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate font-semibold text-fg">{author.name}</p>
+          <p className="text-xs text-muted">
+            @{author.handle} · {timeAgo(post.createdAt, now)}
+            {post.editedAt && ' · modifiée'}
+          </p>
+        </div>
+        <Menu label={`Options de la publication de ${author.first}`} icon={MoreHorizontal} items={items} />
+      </header>
+
+      {post.text && <p className="mt-3 whitespace-pre-line break-words text-[15px] text-fg">{post.text}</p>}
+      <Photos photos={post.photos} />
+
+      {(total > 0 || post.comments.length > 0) && (
+        <div className="mt-3 flex items-center justify-between px-1 text-sm text-muted">
+          <span className="flex items-center gap-1.5">
+            {total > 0 && (
+              <>
+                <span className="flex -space-x-1 text-[15px]">{top.map((e) => <span key={e}>{e}</span>)}</span>
+                {formatCount(total)}
+              </>
+            )}
+          </span>
+          {post.comments.length > 0 && (
+            <button type="button" onClick={() => setShowComments((v) => !v)} className="hover:underline">
+              {post.comments.length} commentaire{post.comments.length > 1 ? 's' : ''}
+            </button>
+          )}
+        </div>
+      )}
+
+      <footer className="mt-2 flex items-center gap-1 border-t border-line pt-2 text-sm text-muted">
+        <ReactionBar post={post} />
+        <button
+          type="button"
+          onClick={() => setShowComments((v) => !v)}
+          aria-expanded={showComments}
+          className="flex items-center gap-1.5 rounded-full px-3 py-2 font-medium transition hover:bg-surface-strong"
+        >
+          <MessageCircle size={19} /> <span className="hidden sm:inline">Commenter</span>
+        </button>
+        <button type="button" onClick={copyLink} aria-label="Partager" className="rounded-full px-3 py-2 transition hover:bg-surface-strong">
+          <Send size={19} />
+        </button>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.85 }}
+          onClick={save}
+          aria-pressed={post.saved}
+          aria-label={post.saved ? 'Retirer des enregistrements' : 'Enregistrer'}
+          className={`ml-auto rounded-full px-3 py-2 transition hover:bg-surface-strong ${post.saved ? 'text-primary' : ''}`}
+        >
+          <Bookmark size={19} className={post.saved ? 'fill-current' : ''} />
+        </motion.button>
+      </footer>
+
+      <AnimatePresence initial={false}>
+        {showComments && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <Comments post={post} now={now} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {mine && <Composer open={editing} onClose={() => setEditing(false)} post={post} />}
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title="Supprimer la publication ?"
+        description="Elle sera retirée de votre profil et du fil de vos amis, avec ses commentaires."
+        onConfirm={() => {
+          deletePost(post.id)
+          toast('Publication supprimée')
+        }}
+      />
+    </motion.article>
+  )
+}

@@ -1,0 +1,142 @@
+import { useRef, useState } from 'react'
+import { ImagePlus, Loader2, X } from 'lucide-react'
+import Modal from '../ui/Modal'
+import Avatar from '../ui/Avatar'
+import { MAX_PHOTOS, MAX_POST_LENGTH, ME_KEY, createPost, editPost, person } from '../../lib/demoStore'
+import { ACCEPTED_IMAGES, compressImage } from '../../lib/images'
+import { toast } from '../../lib/toast'
+
+/** Formulaire de publication (création ou modification). Monté à chaque ouverture : état neuf. */
+function ComposerForm({ post, pickOnOpen, onDone }) {
+  const me = person(ME_KEY)
+  const [text, setText] = useState(post?.text ?? '')
+  const [photos, setPhotos] = useState(post?.photos ?? [])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const fileInput = useRef(null)
+  const picked = useRef(false)
+
+  const addFiles = async (files) => {
+    setError('')
+    const room = MAX_PHOTOS - photos.length
+    const list = [...files].slice(0, room)
+    if (files.length > room) setError(`${MAX_PHOTOS} photos maximum par publication.`)
+    setBusy(true)
+    try {
+      const urls = await Promise.all(list.map((f) => compressImage(f)))
+      setPhotos((p) => [...p, ...urls])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const empty = !text.trim() && photos.length === 0
+  const tooLong = text.length > MAX_POST_LENGTH
+
+  const submit = (e) => {
+    e.preventDefault()
+    if (empty || tooLong || busy) return
+    try {
+      if (post) {
+        editPost(post.id, { text, photos })
+        toast('Publication modifiée')
+      } else {
+        createPost({ text, photos })
+        toast('Publication partagée 🎉')
+      }
+      onDone()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="flex gap-3">
+        <Avatar person={me} size="h-11 w-11" />
+        <label className="flex-1">
+          <span className="sr-only">Texte de la publication</span>
+          <textarea
+            autoFocus={!pickOnOpen}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={`Quoi de neuf, ${me.first} ?`}
+            rows={4}
+            className="w-full resize-none rounded-xl bg-surface px-4 py-3 text-[15px] text-fg outline-none ring-primary/40 placeholder:text-muted/70 focus:ring-2"
+          />
+        </label>
+      </div>
+
+      {photos.length > 0 && (
+        <ul className="grid grid-cols-2 gap-2">
+          {photos.map((src, i) => (
+            <li key={`${i}-${src.slice(-24)}`} className="relative aspect-[4/3] overflow-hidden rounded-xl">
+              <img src={src} alt={`Photo ${i + 1}`} className="absolute inset-0 h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}
+                aria-label={`Retirer la photo ${i + 1}`}
+                className="absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-black/80"
+              >
+                <X size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <input
+        ref={(el) => {
+          fileInput.current = el
+          // Ouverture via le bouton « Photo » : on propose directement le choix des fichiers.
+          if (el && pickOnOpen && !picked.current) {
+            picked.current = true
+            requestAnimationFrame(() => el.click())
+          }
+        }}
+        type="file"
+        accept={ACCEPTED_IMAGES}
+        multiple
+        hidden
+        onChange={(e) => {
+          addFiles(e.target.files)
+          e.target.value = ''
+        }}
+      />
+
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+
+      <div className="flex items-center gap-3 border-t border-line pt-4">
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          disabled={busy || photos.length >= MAX_PHOTOS}
+          className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-primary transition hover:bg-surface disabled:opacity-50"
+        >
+          {busy ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+          Photo
+        </button>
+        <span className={`ml-auto text-xs ${tooLong ? 'text-red-500' : 'text-muted'}`}>
+          {text.length}/{MAX_POST_LENGTH}
+        </span>
+        <button
+          type="submit"
+          disabled={empty || tooLong || busy}
+          className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
+        >
+          {post ? 'Enregistrer' : 'Publier'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export default function Composer({ open, onClose, post = null, pickOnOpen = false }) {
+  return (
+    <Modal open={open} onClose={onClose} title={post ? 'Modifier la publication' : 'Créer une publication'}>
+      <ComposerForm post={post} pickOnOpen={pickOnOpen} onDone={onClose} />
+    </Modal>
+  )
+}
