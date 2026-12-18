@@ -103,10 +103,7 @@ Sans clé, les emails (lien de vérification compris) sont écrits dans les logs
 
 ### 6. Déploiement sur Render
 
-Le fichier [render.yaml](../render.yaml), à la racine du dépôt, décrit deux services :
-
-- `kiff-api` : l'API (dossier `back/`), Node 26, région Ohio (celle de la base Neon), compilation, démarrage et vérification de santé sur `/api/v1/health`. Les migrations s'appliquent au démarrage.
-- `kiff` : le front (dossier `front/`), site statique gratuit. Toutes les pages renvoient `index.html` (React Router).
+Le fichier [render.yaml](../render.yaml), à la racine du dépôt, décrit le service `kiff-api` : dossier `back/`, Node 26, région Ohio (celle de la base Neon), compilation, démarrage et vérification de santé sur `/api/v1/health`. Les migrations s'appliquent au démarrage. Le front est déployé sur Vercel (`front/vercel.json` renvoie toutes les pages vers `index.html` pour React Router).
 
 1. Poussez le projet sur GitHub (les fichiers `.env` et `.env.local` restent sur votre PC : ils sont ignorés par git).
 2. https://dashboard.render.com, puis **New**, puis **Blueprint**. Connectez GitHub et choisissez le dépôt.
@@ -114,19 +111,15 @@ Le fichier [render.yaml](../render.yaml), à la racine du dépôt, décrit deux 
 
 | Variable | Où la trouver |
 |---|---|
-| **kiff-api** | |
 | `DATABASE_URL` | Neon, bouton **Connect**, chaîne « Pooled connection » (la même que dans `.env.local`) |
 | `DATABASE_URL_UNPOOLED` | Neon, même fenêtre, case « Connection pooling » décochée |
-| `FRONT_URL` | l'adresse du front, ex. `https://kiff.onrender.com` (sans `/` final). Inconnue au départ : mettez `https://kiff.onrender.com`, puis corrigez à l'étape 5 |
+| `FRONT_URL` | l'adresse du front sur Vercel, ex. `https://kiff.vercel.app` (sans `/` final) |
 | `GOOGLE_CLIENT_ID` | le même qu'en local |
 | `BREVO_API_KEY`, `EMAIL_FROM_ADDRESS` | section 5 |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | section 4 (obligatoires : le disque de Render est effacé à chaque déploiement) |
-| **kiff** (front) | |
-| `VITE_API_URL` | `https://kiff-api.onrender.com/api/v1` (corrigez à l'étape 5 si Render a choisi un autre nom) |
-| `VITE_GOOGLE_CLIENT_ID` | la même valeur que `GOOGLE_CLIENT_ID` |
 
 4. **Apply**. Le premier déploiement prend quelques minutes. `API_URL` est déduite automatiquement de l'adresse de l'API.
-5. Vérifiez les deux adresses affichées par Render en haut de chaque service. Si elles diffèrent de `kiff-api.onrender.com` et `kiff.onrender.com` (nom déjà pris) : corrigez `FRONT_URL` (kiff-api) et `VITE_API_URL` (kiff), puis **Manual Deploy** sur le front (les `VITE_*` sont lues au build).
+5. Vercel, projet du front, **Settings**, puis **Environment Variables** : `VITE_API_URL=https://kiff-api.onrender.com/api/v1` (l'adresse affichée par Render en haut du service, suivie de `/api/v1`). Puis **Deployments**, **Redeploy** : les `VITE_*` sont lues au build.
 6. Google Cloud, puis **Clients**, puis `Kiff web` : ajoutez l'adresse du front dans **Origines JavaScript autorisées**.
 
 À savoir :
