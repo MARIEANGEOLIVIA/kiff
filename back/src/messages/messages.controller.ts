@@ -1,0 +1,50 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
+import { z } from 'zod';
+import { mediaUrl, paginationQuery, uuidParam } from '../common/schemas.js';
+import { MAX_MESSAGE_LENGTH, MessagesService } from './messages.service.js';
+
+const sendSchema = z.object({
+  text: z.string().max(MAX_MESSAGE_LENGTH, `${MAX_MESSAGE_LENGTH} caractères maximum.`).default(''),
+  photo: mediaUrl.nullish(),
+});
+
+@Controller('messages')
+export class MessagesController {
+  constructor(private readonly messages: MessagesService) {}
+
+  /** Conversations, most recent first. */
+  @Get()
+  conversations(@CurrentUser('id') userId: string) {
+    return this.messages.conversations(userId);
+  }
+
+  @Get('unread')
+  unread(@CurrentUser('id') userId: string) {
+    return this.messages.unreadCount(userId);
+  }
+
+  @Get(':userId')
+  thread(
+    @CurrentUser('id') userId: string,
+    @Param('userId', { schema: uuidParam }) otherId: string,
+    @Query({ schema: paginationQuery }) q: z.infer<typeof paginationQuery>,
+  ) {
+    return this.messages.thread(userId, otherId, q);
+  }
+
+  @Post(':userId')
+  send(
+    @CurrentUser('id') userId: string,
+    @Param('userId', { schema: uuidParam }) otherId: string,
+    @Body({ schema: sendSchema }) body: z.infer<typeof sendSchema>,
+  ) {
+    return this.messages.send(userId, otherId, body);
+  }
+
+  @Put(':userId/read')
+  @HttpCode(200)
+  read(@CurrentUser('id') userId: string, @Param('userId', { schema: uuidParam }) otherId: string) {
+    return this.messages.markRead(userId, otherId);
+  }
+}

@@ -56,6 +56,14 @@ export const envSchema = z.object({
   /** Folder that holds Kiff's files in the Cloudinary media library. */
   CLOUDINARY_FOLDER: z.string().default('kiff'),
 
+  /**
+   * TURN relay for audio and video calls between members behind strict NATs (optional; STUN alone works on most networks).
+   * TURN_URLS: comma-separated, e.g. turn:global.relay.metered.ca:80,turns:global.relay.metered.ca:443?transport=tcp
+   */
+  TURN_URLS: optionalString,
+  TURN_USERNAME: optionalString,
+  TURN_CREDENTIAL: optionalString,
+
   /** Brevo (transactional emails). Without a key, emails are written to the logs. */
   BREVO_API_KEY: optionalString,
   /** Sender address: must be a sender verified in Brevo (Senders, Domains & Dedicated IPs). */

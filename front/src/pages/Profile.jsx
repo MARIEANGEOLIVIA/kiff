@@ -8,6 +8,7 @@ import {
 import KiffLoader from '../components/ui/KiffLoader'
 import { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
+import Lightbox from '../components/ui/Lightbox'
 import PostCard from '../components/feed/PostCard'
 import ProfileEditor from '../components/profile/ProfileEditor'
 import { ME_KEY, person, profileChecklist, updateProfile, useDemo } from '../lib/store'
@@ -69,6 +70,9 @@ export default function Profile() {
   const friends = useDemo((s) => s.friends)
   const me = person(ME_KEY)
   const [editing, setEditing] = useState(false)
+  // Photo affichée en grand (couverture, photo de profil ou onglet Photos).
+  const [viewer, setViewer] = useState(null)
+  const showPhotos = (srcs, start = 0) => setViewer({ items: srcs.map((src, i) => ({ key: `${i}-${src}`, src, author: ME_KEY })), start })
   const [tab, setTab] = useState('posts')
 
   const save = async (patch, msg) => {
@@ -154,12 +158,17 @@ export default function Profile() {
     <div className="space-y-5">
       {avatarPicker.element}
       {coverPicker.element}
+      <AnimatePresence>
+        {viewer && <Lightbox items={viewer.items} start={viewer.start} onClose={() => setViewer(null)} />}
+      </AnimatePresence>
 
       {/* En-tête du profil */}
       <section className="overflow-hidden rounded-[1.5rem] border border-line bg-surface">
         <div className="group relative h-40 sm:h-52">
           {profile.cover ? (
-            <img src={profile.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <button type="button" onClick={() => showPhotos([profile.cover])} aria-label="Voir la photo de couverture" className="absolute inset-0 cursor-zoom-in">
+              <img src={profile.cover} alt="" className="h-full w-full object-cover" />
+            </button>
           ) : (
             <div className="absolute inset-0 bg-gradient-to-br from-grad-from via-grad-via to-grad-to" />
           )}
@@ -174,7 +183,13 @@ export default function Profile() {
         <div className="px-5 pb-5">
           <div className="-mt-14 flex flex-wrap items-end gap-3">
             <div className="relative">
-              <Avatar person={me} size="h-28 w-28" className="rounded-full ring-4 ring-bg" />
+              {profile.photo ? (
+                <button type="button" onClick={() => showPhotos([profile.photo])} aria-label="Voir la photo de profil" className="block cursor-zoom-in rounded-full">
+                  <Avatar person={me} size="h-28 w-28" className="rounded-full ring-4 ring-bg" />
+                </button>
+              ) : (
+                <Avatar person={me} size="h-28 w-28" className="rounded-full ring-4 ring-bg" />
+              )}
               <button
                 type="button"
                 onClick={avatarPicker.open}
@@ -300,7 +315,9 @@ export default function Profile() {
               <ul className="grid grid-cols-3 gap-1.5">
                 {photos.slice(0, 12).map((src, i) => (
                   <li key={`${i}-${src.slice(-20)}`} className="relative aspect-square overflow-hidden rounded-xl">
-                    <img src={src} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                    <button type="button" onClick={() => showPhotos(photos.slice(0, 12), i)} aria-label={`Voir la photo ${i + 1} en grand`} className="absolute inset-0 cursor-zoom-in">
+                      <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    </button>
                   </li>
                 ))}
                 <li className="col-span-3 mt-2 text-center">

@@ -328,4 +328,37 @@ export const reports = pgTable(
   (t) => [index('reports_status_idx').on(t.status, t.createdAt)],
 );
 
+export type CallMedia = 'audio' | 'video';
+export interface CallLog {
+  media: CallMedia;
+  /** missed: never answered; declined: refused by the callee; ended: answered, then hung up. */
+  status: 'missed' | 'declined' | 'ended';
+  seconds: number;
+}
+
+/** Private messages between two members (friends). kind 'call' rows are the call history shown in the thread. */
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    senderId: uuid('sender_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text().$type<'text' | 'call'>().notNull().default('text'),
+    text: text().notNull().default(''),
+    photo: text(),
+    call: jsonb().$type<CallLog>(),
+    createdAt: createdAt(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('messages_pair_idx').on(t.senderId, t.recipientId, t.createdAt),
+    index('messages_unread_idx').on(t.recipientId, t.readAt),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;

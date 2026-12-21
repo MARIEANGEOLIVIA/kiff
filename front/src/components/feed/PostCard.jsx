@@ -4,6 +4,7 @@ import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Se
 import Avatar from '../ui/Avatar'
 import Menu from '../ui/Menu'
 import ConfirmDialog from '../ui/ConfirmDialog'
+import Lightbox from '../ui/Lightbox'
 import Composer from './Composer'
 import Comments from './Comments'
 import { ME_KEY, REACTIONS, deletePost, person, react, toggleSave } from '../../lib/store'
@@ -113,22 +114,42 @@ function ReactionBar({ post }) {
   )
 }
 
-function Photos({ photos }) {
+/** Photos d'une publication : un appui ouvre la visionneuse plein écran. */
+function Photos({ post }) {
+  const [open, setOpen] = useState(null)
+  const { photos } = post
   if (!photos.length) return null
   const n = photos.length
   const layout = n === 1 ? 'max-h-[30rem]' : n === 2 ? 'h-72 grid-cols-2' : 'h-80 grid-cols-2 grid-rows-2'
   return (
-    <div className={`mt-3 grid gap-1.5 overflow-hidden rounded-2xl ${layout}`}>
-      {photos.map((src, i) => (
-        <div key={`${i}-${src.slice(-24)}`} className={`relative overflow-hidden bg-surface-strong ${n === 3 && i === 0 ? 'row-span-2' : ''}`}>
-          {n === 1 ? (
-            <img src={src} alt="" loading="lazy" decoding="async" className="max-h-[30rem] w-full object-cover" />
-          ) : (
-            <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-          )}
-        </div>
-      ))}
-    </div>
+    <>
+      <div className={`mt-3 grid gap-1.5 overflow-hidden rounded-2xl ${layout}`}>
+        {photos.map((src, i) => (
+          <button
+            type="button"
+            key={`${i}-${src.slice(-24)}`}
+            onClick={() => setOpen(i)}
+            aria-label={`Voir la photo ${i + 1} en grand`}
+            className={`relative block cursor-zoom-in overflow-hidden bg-surface-strong ${n === 3 && i === 0 ? 'row-span-2' : ''}`}
+          >
+            {n === 1 ? (
+              <img src={src} alt="" loading="lazy" decoding="async" className="max-h-[30rem] w-full object-cover" />
+            ) : (
+              <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+            )}
+          </button>
+        ))}
+      </div>
+      <AnimatePresence>
+        {open !== null && (
+          <Lightbox
+            items={photos.map((src, i) => ({ key: `${post.id}-${i}`, src, author: post.author, caption: post.text }))}
+            start={open}
+            onClose={() => setOpen(null)}
+          />
+        )}
+      </AnimatePresence>
+    </>
   )
 }
 
@@ -206,7 +227,7 @@ export default function PostCard({ post, now, index = 0 }) {
       </header>
 
       {post.text && <p className="mt-3 whitespace-pre-line break-words text-[15px] text-fg">{post.text}</p>}
-      <Photos photos={post.photos} />
+      <Photos post={post} />
 
       {(total > 0 || post.comments.length > 0) && (
         <div className="mt-3 flex items-center justify-between px-1 text-sm text-muted">

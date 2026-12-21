@@ -2,10 +2,13 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  Bell, CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MoreHorizontal, RefreshCw, Search,
+  Bell, CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
   SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
+import CallProvider from '../calls/CallProvider'
+import { refreshUnread, resetMessages, useMessages } from '../../lib/messages'
+import { startRealtime, stopRealtime } from '../../lib/realtime'
 import { logout as apiLogout } from '../../lib/auth'
 import { getAccessToken, refreshSession } from '../../lib/session'
 import { Logo } from '../landing/Header'
@@ -26,6 +29,7 @@ import { toast } from '../../lib/toast'
 const NAV = [
   { to: '/home', label: 'Fil', icon: HomeIcon },
   { to: '/amis', label: 'Amis', icon: Users },
+  { to: '/messages', label: 'Messages', icon: MessageCircle },
   { to: '/loops', label: 'Loops', icon: Clapperboard },
   { to: '/evenements', label: 'Événements', icon: CalendarDays },
   { to: '/photos', label: 'Photos', icon: Image },
@@ -196,6 +200,8 @@ export default function AppShell() {
   useDemo((s) => s.profile)
   const me = person(ME_KEY)
   const requestCount = useDemo((s) => s.requests.length)
+  const unreadMessages = useMessages((s) => s.unread)
+  const badge = (to) => (to === '/amis' ? requestCount : to === '/messages' ? unreadMessages : 0)
   const status = useDemo((s) => s.status)
 
   // Rechargement de la page : l'access token (en mémoire) est perdu, le cookie httpOnly en redonne un.
@@ -207,15 +213,22 @@ export default function AppShell() {
         return
       }
       if (status === 'idle') await loadAll().catch(() => {})
+      if (!alive) return
+      // Messages et appels en direct tant que l'utilisateur est dans l'application.
+      startRealtime()
+      refreshUnread().catch(() => {})
     })()
     return () => {
       alive = false
+      stopRealtime()
     }
     // Une seule fois au montage du cadre connecté.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const logout = async () => {
+    stopRealtime()
+    resetMessages()
     await apiLogout()
     navigate('/', { replace: true })
   }
@@ -238,6 +251,7 @@ export default function AppShell() {
   }
 
   return (
+    <CallProvider>
     <div className="min-h-svh bg-bg pb-24 text-fg lg:pb-10">
       <header className="glass sticky top-0 z-30 border-x-0 border-t-0">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
@@ -279,8 +293,8 @@ export default function AppShell() {
               {NAV.map(({ to, label, icon: Icon }) => (
                 <NavLink key={to} to={to} className={navClass}>
                   <Icon size={18} /> {label}
-                  {to === '/amis' && requestCount > 0 && (
-                    <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">{requestCount}</span>
+                  {badge(to) > 0 && (
+                    <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">{badge(to)}</span>
                   )}
                 </NavLink>
               ))}
@@ -314,12 +328,13 @@ export default function AppShell() {
             className={({ isActive }) => `relative flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] ${isActive ? 'text-primary' : 'text-muted'}`}
           >
             <Icon size={22} /> {label}
-            {to === '/amis' && requestCount > 0 && <span className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-red-500" />}
+            {badge(to) > 0 && <span className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-red-500" />}
           </NavLink>
         ))}
       </nav>
 
       <Toaster />
     </div>
+    </CallProvider>
   )
 }

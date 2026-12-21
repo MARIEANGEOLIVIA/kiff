@@ -18,6 +18,7 @@ const Loops = lazy(() => import('./pages/Loops'))
 const Events = lazy(() => import('./pages/Events'))
 const Photos = lazy(() => import('./pages/Photos'))
 const Profile = lazy(() => import('./pages/Profile'))
+const Messages = lazy(() => import('./pages/Messages'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
@@ -42,6 +43,8 @@ export default function App() {
               <Route path="/evenements" element={<Events />} />
               <Route path="/photos" element={<Photos />} />
               <Route path="/profil" element={<Profile />} />
+              <Route path="/messages" element={<Messages />} />
+              <Route path="/messages/:userId" element={<Messages />} />
               {/* Ancienne adresse de premier passage : redirige vers le profil. */}
               <Route path="/onboarding" element={<Navigate to="/profil" replace />} />
             </Route>

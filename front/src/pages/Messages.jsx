@@ -1,0 +1,399 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  ArrowLeft, Check, CheckCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Video, X,
+} from 'lucide-react'
+import PageHeader, { Empty } from '../components/app/PageHeader'
+import Avatar from '../components/ui/Avatar'
+import KiffLoader from '../components/ui/KiffLoader'
+import Lightbox from '../components/ui/Lightbox'
+import { useCall } from '../lib/callContext'
+import { MAX_MESSAGE_LENGTH, loadConversations, loadThread, sendMessage, setOpenThread, useMessages } from '../lib/messages'
+import { ME_KEY, person, uploadIfNeeded, useDemo } from '../lib/store'
+import { ACCEPTED_IMAGES, compressImage } from '../lib/images'
+import { timeAgo } from '../lib/format'
+import { toast, useNow } from '../lib/toast'
+
+/*
+ * Messagerie : /messages liste les conversations, /messages/:userId affiche le fil avec un ami.
+ * Messages texte et photo, accusés de lecture, appels audio et vidéo (bouton en haut du fil).
+ */
+
+const timeFmt = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+
+function dayLabel(ts) {
+  const d = new Date(ts)
+  const today = new Date()
+  const yesterday = new Date(Date.now() - 86_400_000)
+  if (d.toDateString() === today.toDateString()) return 'Aujourd’hui'
+  if (d.toDateString() === yesterday.toDateString()) return 'Hier'
+  return dayFmt.format(d)
+}
+
+function duration(s) {
+  const m = Math.floor(s / 60)
+  return m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`
+}
+
+/** Texte d'une ligne d'historique d'appel, vue par moi. */
+function callText(m) {
+  const mine = m.from === ME_KEY
+  const kind = m.call.media === 'video' ? 'Appel vidéo' : 'Appel audio'
+  if (m.call.status === 'ended') return `${kind} · ${duration(m.call.seconds)}`
+  if (m.call.status === 'declined') return mine ? `${kind} refusé` : `${kind} refusé par vous`
+  return mine ? `${kind} sans réponse` : `${kind} manqué`
+}
+
+function preview(m) {
+  if (!m) return ''
+  const prefix = m.from === ME_KEY ? 'Vous : ' : ''
+  if (m.kind === 'call') return callText(m)
+  if (m.photo && !m.text) return `${prefix}📷 Photo`
+  return prefix + m.text
+}
+
+/* ---------- Liste des conversations ---------- */
+
+function ConversationList() {
+  const now = useNow()
+  const conversations = useMessages((s) => s.conversations)
+  const loaded = useMessages((s) => s.loaded)
+  const friendIds = useDemo((s) => s.friends)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setOpenThread(null)
+    loadConversations().catch((e) => setError(e.message))
+  }, [])
+
+  const talked = new Set(conversations.map((c) => c.person.id))
+  const others = friendIds.filter((id) => !talked.has(id))
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Messages" subtitle="Discutez et appelez vos amis en audio ou en vidéo." />
+
+      {friendIds.length > 0 && (
+        <section aria-label="Écrire à un ami" className="rounded-[1.5rem] border border-line bg-surface p-4">
+          <h2 className="mb-3 text-sm font-semibold text-muted">Écrire à un ami</h2>
+          <ul className="flex gap-4 overflow-x-auto pb-1" data-lenis-prevent>
+            {[...others, ...[...talked].filter((id) => friendIds.includes(id))].map((id) => {
+              const p = person(id)
+              return (
+                <li key={id} className="shrink-0">
+                  <Link to={`/messages/${id}`} className="flex w-16 flex-col items-center gap-1 text-center">
+                    <Avatar person={p} size="h-14 w-14" />
+                    <span className="w-full truncate text-xs text-fg">{p.first}</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {error && <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{error}</p>}
+
+      {!loaded && !error ? (
+        <div className="grid place-items-center py-16">
+          <KiffLoader />
+        </div>
+      ) : conversations.length ? (
+        <ul className="overflow-hidden rounded-[1.5rem] border border-line bg-surface">
+          {conversations.map((c) => (
+            <li key={c.person.id} className="border-b border-line last:border-0">
+              <Link to={`/messages/${c.person.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-surface-strong">
+                <Avatar person={c.person} size="h-12 w-12" online={c.online} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-baseline gap-2">
+                    <span className={`truncate ${c.unread ? 'font-bold' : 'font-semibold'} text-fg`}>{c.person.name}</span>
+                    <span className="ml-auto shrink-0 text-xs text-muted">{timeAgo(c.last.createdAt, now)}</span>
+                  </p>
+                  <p className={`truncate text-sm ${c.unread ? 'font-semibold text-fg' : 'text-muted'}`}>{preview(c.last)}</p>
+                </div>
+                {c.unread > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-on-primary">{c.unread}</span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty
+          title="Aucune conversation"
+          text={friendIds.length ? 'Choisissez un ami ci-dessus pour lui écrire.' : 'Ajoutez des amis pour pouvoir leur écrire et les appeler.'}
+        >
+          {!friendIds.length && (
+            <Link to="/amis" className="mt-5 inline-block rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary">
+              Trouver des amis
+            </Link>
+          )}
+        </Empty>
+      )}
+    </div>
+  )
+}
+
+/* ---------- Fil de discussion ---------- */
+
+function Bubble({ m, mine, showRead, onPhoto }) {
+  if (m.kind === 'call') {
+    const missed = m.call.status !== 'ended'
+    const Icon = missed ? (mine ? PhoneOff : PhoneMissed) : mine ? PhoneOutgoing : PhoneIncoming
+    return (
+      <li className="flex justify-center py-1">
+        <span className={`flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs ${missed && !mine ? 'text-red-500' : 'text-muted'}`}>
+          {m.call.media === 'video' ? <Video size={14} /> : <Icon size={14} />} {callText(m)} · {timeFmt.format(m.createdAt)}
+        </span>
+      </li>
+    )
+  }
+  return (
+    <li className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+      <div
+        className={`max-w-[80%] overflow-hidden rounded-2xl text-[15px] leading-snug ${
+          mine ? 'rounded-br-md bg-primary text-on-primary' : 'rounded-bl-md bg-surface-strong text-fg'
+        }`}
+      >
+        {m.photo && (
+          <button type="button" onClick={() => onPhoto(m)} aria-label="Voir la photo en grand" className="block cursor-zoom-in">
+            <img src={m.photo} alt="" loading="lazy" className="max-h-72 w-full object-cover" />
+          </button>
+        )}
+        {m.text && <p className="whitespace-pre-wrap break-words px-3.5 py-2">{m.text}</p>}
+      </div>
+      <span className="mt-0.5 flex items-center gap-1 px-1 text-[11px] text-muted">
+        {timeFmt.format(m.createdAt)}
+        {mine && (showRead && m.readAt ? <><CheckCheck size={13} className="text-primary" /> Vu</> : <Check size={13} />)}
+      </span>
+    </li>
+  )
+}
+
+function Thread({ userId }) {
+  const navigate = useNavigate()
+  const { startCall, inCall } = useCall()
+  const thread = useMessages((s) => s.threads[userId])
+  const [text, setText] = useState('')
+  const [photo, setPhoto] = useState(null) // data URL d'aperçu
+  const [sending, setSending] = useState(false)
+  const [viewer, setViewer] = useState(null)
+  const [error, setError] = useState('')
+  const listRef = useRef(null)
+  const fileRef = useRef(null)
+  const stickToBottom = useRef(true)
+
+  useEffect(() => {
+    setOpenThread(userId)
+    loadThread(userId).catch((e) => setError(e.message))
+    const onVisible = () => document.visibilityState === 'visible' && setOpenThread(userId)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      setOpenThread(null)
+    }
+  }, [userId])
+
+  const items = thread?.items ?? []
+  const p = thread?.person ?? person(userId)
+
+  // Nouveau message : on descend en bas, sauf si l'utilisateur lit plus haut.
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
+  }, [items.length])
+
+  const onScroll = () => {
+    const el = listRef.current
+    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  }
+
+  const loadOlder = async () => {
+    const el = listRef.current
+    const before = el.scrollHeight
+    stickToBottom.current = false
+    await loadThread(userId, { more: true }).catch((e) => toast(e.message, { tone: 'error' }))
+    requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - before))
+  }
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      setPhoto(await compressImage(file, 1600))
+    } catch (err) {
+      toast(err.message, { tone: 'error' })
+    }
+  }
+
+  const send = async (e) => {
+    e?.preventDefault()
+    const body = text.trim()
+    if ((!body && !photo) || sending) return
+    setSending(true)
+    stickToBottom.current = true
+    try {
+      const url = photo ? await uploadIfNeeded(photo) : null
+      await sendMessage(userId, { text: body, photo: url })
+      setText('')
+      setPhoto(null)
+    } catch (err) {
+      toast(err.message, { tone: 'error' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const lastMineRead = [...items].reverse().find((m) => m.from === ME_KEY && m.kind === 'text')
+  const photos = items.filter((m) => m.photo)
+  const canMessage = thread?.canMessage !== false
+
+  return (
+    <div className="flex h-[calc(100svh-9.5rem)] flex-col overflow-hidden rounded-[1.5rem] border border-line bg-surface lg:h-[calc(100svh-7rem)]">
+      <header className="flex items-center gap-3 border-b border-line px-3 py-2.5">
+        <button type="button" onClick={() => navigate('/messages')} aria-label="Retour aux conversations" className="grid h-10 w-10 place-items-center rounded-full hover:bg-surface-strong">
+          <ArrowLeft size={20} />
+        </button>
+        <Avatar person={p} size="h-10 w-10" online={thread?.online} />
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate font-semibold text-fg">{p.name}</p>
+          <p className="truncate text-xs text-muted">{thread?.online ? 'En ligne' : p.handle ? `@${p.handle}` : ''}</p>
+        </div>
+        {canMessage && (
+          <>
+            <button
+              type="button"
+              disabled={inCall}
+              onClick={() => startCall(p, 'audio')}
+              aria-label={`Appeler ${p.first ?? p.name}`}
+              title="Appel audio"
+              className="grid h-10 w-10 place-items-center rounded-full text-primary transition hover:bg-primary/10 disabled:opacity-40"
+            >
+              <Phone size={20} />
+            </button>
+            <button
+              type="button"
+              disabled={inCall}
+              onClick={() => startCall(p, 'video')}
+              aria-label={`Appel vidéo avec ${p.first ?? p.name}`}
+              title="Appel vidéo"
+              className="grid h-10 w-10 place-items-center rounded-full text-primary transition hover:bg-primary/10 disabled:opacity-40"
+            >
+              <Video size={21} />
+            </button>
+          </>
+        )}
+      </header>
+
+      <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-3 py-4" data-lenis-prevent>
+        {error ? (
+          <p className="py-10 text-center text-sm text-muted">{error}</p>
+        ) : !thread || (thread.loading && !items.length) ? (
+          <div className="grid h-full place-items-center">
+            <KiffLoader />
+          </div>
+        ) : (
+          <>
+            {thread.nextCursor && (
+              <div className="mb-3 text-center">
+                <button type="button" onClick={loadOlder} disabled={thread.loading} className="rounded-full border border-line px-4 py-1.5 text-xs font-medium text-muted hover:text-fg">
+                  {thread.loading ? 'Chargement…' : 'Messages précédents'}
+                </button>
+              </div>
+            )}
+            {!items.length && (
+              <div className="grid h-full place-items-center text-center">
+                <div>
+                  <Avatar person={p} size="h-20 w-20" />
+                  <p className="mt-3 font-semibold text-fg">{p.name}</p>
+                  <p className="mt-1 text-sm text-muted">Envoyez le premier message, ou appelez {p.first ?? ''}.</p>
+                </div>
+              </div>
+            )}
+            <ul className="space-y-2">
+              {items.map((m, i) => {
+                const prev = items[i - 1]
+                const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString()
+                return [
+                  newDay && (
+                    <li key={`d-${m.id}`} className="py-2 text-center text-xs font-medium capitalize text-muted">
+                      {dayLabel(m.createdAt)}
+                    </li>
+                  ),
+                  <Bubble
+                    key={m.id}
+                    m={m}
+                    mine={m.from === ME_KEY}
+                    showRead={m === lastMineRead}
+                    onPhoto={(msg) => setViewer(photos.findIndex((x) => x.id === msg.id))}
+                  />,
+                ]
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+
+      {canMessage ? (
+        <form onSubmit={send} className="border-t border-line p-2.5">
+          {photo && (
+            <div className="relative mb-2 inline-block">
+              <img src={photo} alt="Photo à envoyer" className="h-20 rounded-xl object-cover" />
+              <button type="button" onClick={() => setPhoto(null)} aria-label="Retirer la photo" className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <input ref={fileRef} type="file" accept={ACCEPTED_IMAGES} onChange={pickPhoto} className="hidden" />
+            <button type="button" onClick={() => fileRef.current?.click()} aria-label="Ajouter une photo" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-primary hover:bg-primary/10">
+              <ImagePlus size={21} />
+            </button>
+            <label className="sr-only" htmlFor="message-input">Votre message</label>
+            <textarea
+              id="message-input"
+              rows={1}
+              value={text}
+              maxLength={MAX_MESSAGE_LENGTH}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) send(e)
+              }}
+              placeholder="Écrire un message…"
+              className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-bg px-4 py-2.5 text-[15px] text-fg outline-none focus:border-primary"
+            />
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.9 }}
+              disabled={sending || (!text.trim() && !photo)}
+              aria-label="Envoyer"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40"
+            >
+              {sending ? <KiffLoader size={18} /> : <Send size={18} />}
+            </motion.button>
+          </div>
+        </form>
+      ) : (
+        <p className="border-t border-line px-4 py-3 text-center text-sm text-muted">Vous n’êtes plus amis : vous ne pouvez plus vous écrire.</p>
+      )}
+
+      <AnimatePresence>
+        {viewer !== null && viewer >= 0 && (
+          <Lightbox
+            items={photos.map((m) => ({ key: m.id, src: m.photo, author: m.from, caption: m.text, subtitle: timeFmt.format(m.createdAt) }))}
+            start={viewer}
+            onClose={() => setViewer(null)}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+export default function Messages() {
+  const { userId } = useParams()
+  return userId ? <Thread key={userId} userId={userId} /> : <ConversationList />
+}

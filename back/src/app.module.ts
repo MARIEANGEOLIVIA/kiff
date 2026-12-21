@@ -7,6 +7,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AlbumModule } from './album/album.controller.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CallsModule } from './calls/calls.module.js';
 import { env } from './config/env.js';
 import { openDatabase } from './db/database.js';
 import { EventsModule } from './events/events.module.js';
@@ -14,7 +15,9 @@ import { FriendsModule } from './friends/friends.module.js';
 import { HealthModule } from './health/health.controller.js';
 import { LoopsModule } from './loops/loops.module.js';
 import { MediaModule } from './media/media.module.js';
+import { MessagesModule } from './messages/messages.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
 import { ReportsModule } from './reports/reports.controller.js';
 import { StoriesModule } from './stories/stories.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -65,6 +68,9 @@ class RateLimitModule {}
     EventsModule,
     AlbumModule,
     ReportsModule,
+    RealtimeModule,
+    MessagesModule,
+    CallsModule,
   ],
 })
 export class AppModule {}

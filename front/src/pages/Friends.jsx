@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Flag, MapPin, MessageCircle, MoreHorizontal, Search, UserMinus, UserPlus, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Check, Flag, MapPin, MessageCircle, MoreHorizontal, Phone, Search, UserMinus, UserPlus, Video, X } from 'lucide-react'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar, { AvatarStack } from '../components/ui/Avatar'
 import Menu from '../components/ui/Menu'
@@ -10,6 +11,7 @@ import {
 } from '../lib/store'
 import { timeAgo } from '../lib/format'
 import { useReport } from '../lib/reportContext'
+import { useCall } from '../lib/callContext'
 import { toast, useNow } from '../lib/toast'
 
 /** Amis en commun simulés (stables pour une même personne). */
@@ -55,6 +57,7 @@ function Card({ personKey, friends, children, footer }) {
 const btn = 'flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition'
 
 export default function Friends() {
+  const { startCall } = useCall()
   const { reportContent } = useReport()
   const now = useNow()
   const friends = useDemo((s) => s.friends)
@@ -118,9 +121,17 @@ export default function Friends() {
                       personKey={k}
                       friends={friends}
                       footer={
-                        <button type="button" onClick={() => toast('La messagerie arrive bientôt 💬')} className={`${btn} bg-surface-strong text-fg hover:bg-primary/15`}>
-                          <MessageCircle size={16} /> Message
-                        </button>
+                        <div className="flex gap-2">
+                          <Link to={`/messages/${k}`} className={`${btn} flex-1 bg-surface-strong text-fg hover:bg-primary/15`}>
+                            <MessageCircle size={16} /> Message
+                          </Link>
+                          <button type="button" onClick={() => startCall(p, 'audio')} aria-label={`Appeler ${p.first}`} title="Appel audio" className={`${btn} bg-surface-strong px-3 text-fg hover:bg-primary/15`}>
+                            <Phone size={16} />
+                          </button>
+                          <button type="button" onClick={() => startCall(p, 'video')} aria-label={`Appel vidéo avec ${p.first}`} title="Appel vidéo" className={`${btn} bg-surface-strong px-3 text-fg hover:bg-primary/15`}>
+                            <Video size={16} />
+                          </button>
+                        </div>
                       }
                     >
                       <Menu

@@ -1,0 +1,168 @@
+import { randomUUID } from 'node:crypto';
+import type { RealtimeEvent } from '../src/realtime/realtime.service.js';
+import { API, befriend, createTestApp, signUp, type TestContext, type TestUser, uploadImage } from './helpers.js';
+
+describe('Messages and calls (e2e)', () => {
+  let ctx: TestContext;
+  let awa: TestUser;
+  let kofi: TestUser;
+  let stranger: TestUser;
+  let realtime: import('../src/realtime/realtime.service.js').RealtimeService;
+
+  /** Opens a realtime stream for the member, as the front does, and collects what it receives. */
+  const listen = (user: TestUser) => {
+    const events: RealtimeEvent[] = [];
+    const subject = realtime.connect(user.id);
+    subject.subscribe((e) => events.push(e));
+    return { events, close: () => realtime.disconnect(user.id, subject) };
+  };
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+    const { RealtimeService } = await import('../src/realtime/realtime.service.js');
+    realtime = ctx.app.get(RealtimeService);
+    awa = await signUp(ctx, 'Awa');
+    kofi = await signUp(ctx, 'Kofi');
+    stranger = await signUp(ctx, 'Ines');
+    await befriend(ctx, awa, kofi);
+  });
+  afterAll(() => ctx.close());
+
+  describe('messages', () => {
+    it('sends a message to a friend, pushes it live, and counts it as unread', async () => {
+      const kofiStream = listen(kofi);
+      const res = await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ text: '  Salut Kofi !  ' }).expect(201);
+      expect(res.body).toMatchObject({ from: awa.id, to: kofi.id, kind: 'text', text: 'Salut Kofi !', photo: null, readAt: null });
+      expect(kofiStream.events).toEqual([{ type: 'message', data: expect.objectContaining({ id: res.body.id, text: 'Salut Kofi !' }) }]);
+      kofiStream.close();
+
+      expect((await ctx.http.get(`${API}/messages/unread`).set(kofi.auth).expect(200)).body).toEqual({ count: 1 });
+      const list = await ctx.http.get(`${API}/messages`).set(kofi.auth).expect(200);
+      expect(list.body).toHaveLength(1);
+      expect(list.body[0]).toMatchObject({ person: { id: awa.id }, unread: 1, online: false, last: { text: 'Salut Kofi !' } });
+    });
+
+    it('sends a photo, pages the thread newest first, and marks it read with a receipt', async () => {
+      const photo = await uploadImage(ctx, kofi);
+      await ctx.http.post(`${API}/messages/${awa.id}`).set(kofi.auth).send({ photo }).expect(201);
+      const thread = await ctx.http.get(`${API}/messages/${awa.id}`).query({ limit: 1 }).set(kofi.auth).expect(200);
+      expect(thread.body).toMatchObject({ person: { id: awa.id }, canMessage: true, items: [{ photo, from: kofi.id }] });
+      expect(thread.body.nextCursor).toBeTruthy();
+      const older = await ctx.http.get(`${API}/messages/${awa.id}`).query({ cursor: thread.body.nextCursor }).set(kofi.auth).expect(200);
+      expect(older.body.items.map((m: { text: string }) => m.text)).toEqual(['Salut Kofi !']);
+
+      const awaStream = listen(awa);
+      expect((await ctx.http.put(`${API}/messages/${awa.id}/read`).set(kofi.auth).expect(200)).body).toEqual({ read: 1 });
+      expect(awaStream.events).toEqual([{ type: 'read', data: expect.objectContaining({ by: kofi.id }) }]);
+      awaStream.close();
+      expect((await ctx.http.get(`${API}/messages/unread`).set(kofi.auth).expect(200)).body).toEqual({ count: 0 });
+    });
+
+    it('refuses empty messages, outside URLs, non-friends and anonymous calls', async () => {
+      await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ text: '   ' }).expect(400);
+      await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ photo: 'https://evil.example/x.png' }).expect(400);
+      await ctx.http.post(`${API}/messages/${stranger.id}`).set(awa.auth).send({ text: 'Coucou' }).expect(403);
+      await ctx.http.post(`${API}/messages/${awa.id}`).set(awa.auth).send({ text: 'Moi' }).expect(400);
+      await ctx.http.get(`${API}/messages`).expect(401);
+    });
+
+    it('hides the conversation once a member is blocked', async () => {
+      const victor = await signUp(ctx, 'Victor');
+      await befriend(ctx, awa, victor);
+      await ctx.http.post(`${API}/messages/${victor.id}`).set(awa.auth).send({ text: 'Hello' }).expect(201);
+      await ctx.http.post(`${API}/users/${awa.username}/block`).set(victor.auth).expect((r) => expect([200, 201, 204]).toContain(r.status));
+      const list = await ctx.http.get(`${API}/messages`).set(awa.auth).expect(200);
+      expect(list.body.map((c: { person: { id: string } }) => c.person.id)).not.toContain(victor.id);
+      await ctx.http.get(`${API}/messages/${victor.id}`).set(awa.auth).expect(404);
+    });
+  });
+
+  describe('realtime stream (GET /realtime)', () => {
+    it('streams a new message over Server-Sent Events, and refuses anonymous clients', async () => {
+      await ctx.http.get(`${API}/realtime`).expect(401);
+      const server = ctx.app.getHttpServer();
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      const { port } = server.address() as { port: number };
+      const abort = new AbortController();
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}${API}/realtime`, { headers: { Authorization: kofi.auth.Authorization }, signal: abort.signal });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toContain('text/event-stream');
+        const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+        await new Promise((r) => setTimeout(r, 50));
+        await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ text: 'En direct' }).expect(201);
+        let received = '';
+        while (!received.includes('En direct')) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          received += value;
+        }
+        expect(received).toMatch(/event: message\n(id: \d+\n)?data: \{.*"text":"En direct"/);
+      } finally {
+        abort.abort();
+        await new Promise((r) => server.close(r));
+      }
+    });
+  });
+
+  describe('calls', () => {
+    const signal = (from: TestUser, body: Record<string, unknown>) => ctx.http.post(`${API}/calls/signal`).set(from.auth).send(body);
+
+    it('gives STUN servers', async () => {
+      const res = await ctx.http.get(`${API}/calls/ice-servers`).set(awa.auth).expect(200);
+      expect(res.body.iceServers[0].urls[0]).toMatch(/^stun:/);
+    });
+
+    it('logs a missed call when the friend is offline', async () => {
+      const res = await signal(awa, { to: kofi.id, callId: randomUUID(), type: 'invite', media: 'audio' }).expect(200);
+      expect(res.body).toEqual({ status: 'offline' });
+      const thread = await ctx.http.get(`${API}/messages/${kofi.id}`).set(awa.auth).expect(200);
+      expect(thread.body.items[0]).toMatchObject({ kind: 'call', from: awa.id, call: { media: 'audio', status: 'missed', seconds: 0 } });
+    });
+
+    it('rings, relays offer, answer and ICE between the two members, then logs the ended call', async () => {
+      const kofiStream = listen(kofi);
+      const awaStream = listen(awa);
+      const callId = randomUUID();
+
+      expect((await signal(awa, { to: kofi.id, callId, type: 'invite', media: 'video' }).expect(200)).body).toEqual({ status: 'ringing' });
+      expect(kofiStream.events.at(-1)).toMatchObject({ type: 'call', data: { type: 'invite', callId, from: awa.id, media: 'video', caller: { id: awa.id } } });
+
+      // Busy: someone else calling Kofi during the call.
+      const nadia = await signUp(ctx, 'Nadia');
+      await befriend(ctx, nadia, kofi);
+      expect((await signal(nadia, { to: kofi.id, callId: randomUUID(), type: 'invite', media: 'audio' }).expect(200)).body).toEqual({ status: 'busy' });
+
+      await signal(kofi, { to: awa.id, callId, type: 'accept' }).expect(200);
+      expect(awaStream.events.at(-1)).toMatchObject({ data: { type: 'accept', callId, from: kofi.id } });
+      await signal(awa, { to: kofi.id, callId, type: 'offer', data: { type: 'offer', sdp: 'v=0' } }).expect(200);
+      expect(kofiStream.events.at(-1)).toMatchObject({ data: { type: 'offer', data: { sdp: 'v=0' } } });
+      await signal(kofi, { to: awa.id, callId, type: 'answer', data: { type: 'answer', sdp: 'v=0' } }).expect(200);
+      await signal(kofi, { to: awa.id, callId, type: 'ice', data: { candidate: 'candidate:1' } }).expect(200);
+      expect(awaStream.events.at(-1)).toMatchObject({ data: { type: 'ice', data: { candidate: 'candidate:1' } } });
+
+      await signal(kofi, { to: awa.id, callId, type: 'end' }).expect(200);
+      expect(awaStream.events.at(-1)).toMatchObject({ type: 'message', data: { kind: 'call', call: { media: 'video', status: 'ended' } } });
+      // A late candidate after the hang-up is ignored.
+      expect((await signal(awa, { to: kofi.id, callId, type: 'ice', data: {} }).expect(200)).body).toEqual({ status: 'ended' });
+      kofiStream.close();
+      awaStream.close();
+    });
+
+    it('logs a declined call, and refuses strangers and members outside the call', async () => {
+      const kofiStream = listen(kofi);
+      const callId = randomUUID();
+      await signal(awa, { to: kofi.id, callId, type: 'invite', media: 'audio' }).expect(200);
+      await signal(stranger, { to: awa.id, callId, type: 'accept' }).expect(404);
+      await signal(kofi, { to: awa.id, callId, type: 'decline' }).expect(200);
+      const thread = await ctx.http.get(`${API}/messages/${kofi.id}`).set(awa.auth).expect(200);
+      expect(thread.body.items[0]).toMatchObject({ kind: 'call', call: { status: 'declined' } });
+      kofiStream.close();
+
+      const strangerStream = listen(stranger);
+      await signal(awa, { to: stranger.id, callId: randomUUID(), type: 'invite', media: 'audio' }).expect(403);
+      expect(strangerStream.events).toEqual([]);
+      strangerStream.close();
+    });
+  });
+});

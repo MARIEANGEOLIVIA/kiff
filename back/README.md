@@ -101,6 +101,16 @@ Sans clé, les emails (lien de vérification compris) sont écrits dans les logs
 3. Clé : roue des paramètres, puis **SMTP & API**, onglet **Clés API**, puis **Générer une nouvelle clé API**. Nom `kiff-api`. Copiez la clé (`xkeysib-...`) dans `BREVO_API_KEY` : elle ne s'affiche qu'une fois.
 4. Testez : inscrivez-vous sur le front avec une adresse à vous. L'email « Confirmez votre adresse » doit arriver. En cas d'échec, les logs de l'API affichent la réponse de Brevo (`Brevo answered 401` : mauvaise clé ; `400` avec « sender » : expéditeur non vérifié).
 
+### 5 bis. Appels audio et vidéo (facultatif) : `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`
+
+Les appels passent directement d'un navigateur à l'autre (WebRTC) ; l'API ne fait que les mettre en relation par le flux `/realtime`. Les serveurs STUN de Google suffisent sur la plupart des réseaux. Derrière certains réseaux mobiles ou d'entreprise, la connexion échoue (« La connexion de l'appel a échoué ») : il faut alors un relais TURN.
+
+1. Créez un compte gratuit sur https://www.metered.ca (offre gratuite : 50 Go par mois), puis **TURN Server** et **Add Credential**.
+2. `TURN_URLS` : les adresses affichées, séparées par des virgules (ex. `turn:global.relay.metered.ca:80,turns:global.relay.metered.ca:443?transport=tcp`), `TURN_USERNAME` et `TURN_CREDENTIAL` : l'identifiant et le mot de passe.
+3. Sur Render : **Environment**, ajoutez les trois variables.
+
+Les appels et la messagerie temps réel gardent leur état en mémoire : une seule instance de l'API (le cas sur l'offre gratuite de Render).
+
 ### 6. Déploiement sur Render
 
 Le fichier [render.yaml](../render.yaml), à la racine du dépôt, décrit le service `kiff-api` : dossier `back/`, Node 26, région Ohio (celle de la base Neon), compilation, démarrage et vérification de santé sur `/api/v1/health`. Les migrations s'appliquent au démarrage. Le front est déployé sur Vercel (`front/vercel.json` renvoie toutes les pages vers `index.html` pour React Router).
@@ -148,6 +158,9 @@ Préfixe : `/api/v1`. Toutes les routes exigent `Authorization: Bearer <accessTo
 | **Événements** | `GET /events?scope=all\|upcoming\|past`, `POST /events`, `GET` / `PATCH` / `DELETE /events/:id`, `PUT` / `DELETE /events/:id/rsvp` |
 | **Album** | `GET /album?userId=`, `POST /album`, `DELETE /album/:id` |
 | **Signalements** | `POST /reports` (compte, contenu, ou `PROBLEM` pour un problème technique) |
+| **Messages** (entre amis) | `GET /messages` (conversations), `GET /messages/unread`, `GET /messages/:userId?cursor=`, `POST /messages/:userId` (texte et/ou photo), `PUT /messages/:userId/read` |
+| **Appels** audio et vidéo | `GET /calls/ice-servers`, `POST /calls/signal` (invite, accept, decline, offer, answer, ice, end) |
+| **Temps réel** | `GET /realtime` : flux Server-Sent Events (`message`, `read`, `call`, `ping` toutes les 25 s) |
 
 ### Sécurité
 

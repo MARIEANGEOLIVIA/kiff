@@ -1,107 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Download, Trash2, Upload, X } from 'lucide-react'
+import { Trash2, Upload } from 'lucide-react'
 import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Lightbox from '../components/ui/Lightbox'
 import { MAX_PHOTOS, ME_KEY, addAlbumPhotos, deleteAlbumPhoto, person, useDemo } from '../lib/store'
 import { ACCEPTED_IMAGES, compressImage } from '../lib/images'
 import { timeAgo } from '../lib/format'
 import { toast, useNow } from '../lib/toast'
-
-/** Visionneuse plein écran : flèches, Échap, glisser sur mobile. */
-function Lightbox({ items, start, now, onClose, onDelete }) {
-  const [index, setIndex] = useState(start)
-  const item = items[Math.min(index, items.length - 1)]
-  const go = (d) => setIndex((i) => (i + d + items.length) % items.length)
-
-  const goRef = useRef(go)
-  useEffect(() => {
-    goRef.current = go
-  })
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-      if (e.key === 'ArrowRight') goRef.current(1)
-      if (e.key === 'ArrowLeft') goRef.current(-1)
-    }
-    document.addEventListener('keydown', onKey)
-    const { overflow } = document.body.style
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = overflow
-    }
-  }, [onClose])
-
-  if (!item) return null
-  const owner = person(item.author)
-
-  return createPortal(
-    <motion.div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Photo"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[85] flex flex-col bg-black/95 text-white"
-      data-lenis-prevent
-    >
-      <div className="flex items-center gap-3 p-3">
-        <Avatar person={owner} size="h-9 w-9" />
-        <p className="flex-1 text-sm leading-tight">
-          <span className="font-semibold">{item.author === ME_KEY ? 'Vous' : owner.name}</span>
-          <span className="block text-xs opacity-70">
-            {timeAgo(item.createdAt, now)} · {item.source === 'album' ? 'Album' : 'Publication'} · {index + 1}/{items.length}
-          </span>
-        </p>
-        <a href={item.src} download={`kiff-photo-${index + 1}`} aria-label="Télécharger" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10">
-          <Download size={19} />
-        </a>
-        {item.source === 'album' && (
-          <button type="button" onClick={() => onDelete(item)} aria-label="Supprimer la photo" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10">
-            <Trash2 size={19} />
-          </button>
-        )}
-        <button type="button" onClick={onClose} aria-label="Fermer" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10">
-          <X size={21} />
-        </button>
-      </div>
-
-      <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4 sm:px-16">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.img
-            key={item.key}
-            src={item.src}
-            alt=""
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            drag={items.length > 1 ? 'x' : false}
-            dragConstraints={{ left: 0, right: 0 }}
-            onDragEnd={(_, info) => Math.abs(info.offset.x) > 80 && go(info.offset.x < 0 ? 1 : -1)}
-            className="max-h-full max-w-full rounded-xl object-contain"
-          />
-        </AnimatePresence>
-        {items.length > 1 && (
-          <>
-            <button type="button" onClick={() => go(-1)} aria-label="Photo précédente" className="absolute left-2 hidden h-12 w-12 place-items-center rounded-full bg-white/10 hover:bg-white/20 sm:grid">
-              <ChevronLeft />
-            </button>
-            <button type="button" onClick={() => go(1)} aria-label="Photo suivante" className="absolute right-2 hidden h-12 w-12 place-items-center rounded-full bg-white/10 hover:bg-white/20 sm:grid">
-              <ChevronRight />
-            </button>
-          </>
-        )}
-      </div>
-      {item.caption && <p className="mx-auto max-w-2xl px-4 pb-5 text-center text-sm opacity-90">{item.caption}</p>}
-    </motion.div>,
-    document.body,
-  )
-}
 
 export default function Photos() {
   const now = useNow()
@@ -226,9 +134,12 @@ export default function Photos() {
       <AnimatePresence>
         {viewing && (
           <Lightbox
-            items={viewing.items}
+            items={viewing.items.map((it) => ({
+              ...it,
+              subtitle: `${timeAgo(it.createdAt, now)} · ${it.source === 'album' ? 'Album' : 'Publication'}`,
+              deletable: it.source === 'album',
+            }))}
             start={viewing.start}
-            now={now}
             onClose={() => setViewing(null)}
             onDelete={(it) => setToDelete(it)}
           />

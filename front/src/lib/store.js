@@ -216,7 +216,7 @@ async function dataUrlToBlob(dataUrl) {
 }
 
 /** Les images choisies sont des data URL (aperçu local) : on les envoie au stockage avant de publier. */
-async function uploadIfNeeded(src) {
+export async function uploadIfNeeded(src) {
   if (!src || !src.startsWith('data:')) return src
   const { url } = await apiUpload(await dataUrlToBlob(src), 'image')
   return url
