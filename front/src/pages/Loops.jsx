@@ -372,19 +372,20 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
           )}
         </AnimatePresence>
 
+        {/* Son en haut à gauche : la colonne d'actions (à droite) monte jusqu'en haut sur les petits écrans. */}
         {loop.kind === 'video' && (
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55"
+            className="absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55"
           >
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
         )}
 
         {/* Actions */}
-        <div className="absolute bottom-24 right-3 flex flex-col items-center gap-5">
+        <div className="absolute bottom-24 right-3 flex flex-col items-center gap-3 [@media(min-height:760px)]:gap-5">
           <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
             <Avatar person={author} size="h-11 w-11" className="rounded-full ring-2 ring-white" />
           </ProfileLink>
