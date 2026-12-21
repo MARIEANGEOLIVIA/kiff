@@ -8,7 +8,11 @@ export const MAX_CAPTION_LENGTH = 300;
 const caption = z.string().trim().max(MAX_CAPTION_LENGTH, `${MAX_CAPTION_LENGTH} caractères maximum.`);
 const createLoopSchema = z.object({ kind: z.enum(['video', 'image']), src: mediaUrl, caption: caption.default(''), sound: z.string().trim().max(80).optional() });
 const updateLoopSchema = z.object({ caption });
-const listQuery = paginationQuery.extend({ view: z.enum(['all', 'mine', 'saved']).default('all') });
+const listQuery = paginationQuery.extend({ view: z.enum(['all', 'mine', 'saved', 'user']).default('all'), userId: z.uuid().optional() });
+export const MAX_LOOP_COMMENT_LENGTH = 500;
+const commentSchema = z.object({
+  text: z.string().trim().min(1, 'Le message est vide.').max(MAX_LOOP_COMMENT_LENGTH, `${MAX_LOOP_COMMENT_LENGTH} caractères maximum.`),
+});
 
 @Controller('loops')
 export class LoopsController {
@@ -16,7 +20,7 @@ export class LoopsController {
 
   @Get()
   list(@CurrentUser('id') userId: string, @Query({ schema: listQuery }) q: z.infer<typeof listQuery>) {
-    return this.loopsService.list(userId, q.limit, q.cursor, q.view);
+    return this.loopsService.list(userId, q.limit, q.cursor, q.view, q.userId);
   }
 
   @Post()
@@ -61,5 +65,25 @@ export class LoopsController {
   @HttpCode(204)
   async view(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
     await this.loopsService.view(userId, id);
+  }
+
+  @Get(':id/comments')
+  comments(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    return this.loopsService.listComments(userId, id);
+  }
+
+  @Post(':id/comments')
+  addComment(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: commentSchema }) body: z.infer<typeof commentSchema>) {
+    return this.loopsService.addComment(userId, id, body.text);
+  }
+
+  @Delete(':id/comments/:commentId')
+  @HttpCode(204)
+  async deleteComment(
+    @CurrentUser('id') userId: string,
+    @Param('id', { schema: uuidParam }) id: string,
+    @Param('commentId', { schema: uuidParam }) commentId: string,
+  ) {
+    await this.loopsService.deleteComment(userId, id, commentId);
   }
 }

@@ -44,6 +44,8 @@ export const users = pgTable('users', {
   languages: text().array().notNull().default(sql`'{}'::text[]`),
   interests: text().array().notNull().default(sql`'{}'::text[]`),
   visibility: jsonb().$type<ProfileVisibility>().notNull().default(DEFAULT_VISIBILITY),
+  // Last time the member opened their notifications: newer ones are unread.
+  notificationsSeenAt: timestamp('notifications_seen_at', { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -248,6 +250,22 @@ export const loopSaves = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.loopId, t.userId] })],
+);
+
+export const loopComments = pgTable(
+  'loop_comments',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    loopId: uuid('loop_id')
+      .notNull()
+      .references(() => loops.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('loop_comments_loop_idx').on(t.loopId, t.createdAt)],
 );
 
 export const events = pgTable(

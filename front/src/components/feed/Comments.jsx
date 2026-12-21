@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion } from 'motion/react'
 import { Flag, MoreHorizontal, Pencil, SendHorizontal, Trash2 } from 'lucide-react'
 import Avatar from '../ui/Avatar'
+import ProfileLink from '../ui/ProfileLink'
 import Menu from '../ui/Menu'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import { MAX_COMMENT_LENGTH, ME_KEY, addComment, deleteComment, editComment, person } from '../../lib/store'
@@ -77,7 +78,9 @@ function Comment({ postId, postAuthor, comment, now }) {
 
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex gap-2.5">
-      <Avatar person={author} size="h-8 w-8" />
+      <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
+        <Avatar person={author} size="h-8 w-8" />
+      </ProfileLink>
       {editing ? (
         <CommentForm
           autoFocus
@@ -94,7 +97,7 @@ function Comment({ postId, postAuthor, comment, now }) {
       ) : (
         <div className="min-w-0 flex-1">
           <div className="inline-block max-w-full rounded-2xl bg-surface-strong px-3.5 py-2">
-            <p className="text-sm font-semibold text-fg">{author.name}</p>
+            <ProfileLink person={author} className="block text-sm font-semibold text-fg hover:underline">{author.name}</ProfileLink>
             <p className="whitespace-pre-line break-words text-sm text-fg">{comment.text}</p>
           </div>
           <p className="mt-0.5 px-2 text-[11px] text-muted">

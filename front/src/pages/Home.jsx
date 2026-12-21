@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
-import { ImagePlus, Info } from 'lucide-react'
+import { ImagePlus } from 'lucide-react'
 import Avatar from '../components/ui/Avatar'
 import Composer from '../components/feed/Composer'
 import PostCard from '../components/feed/PostCard'
@@ -30,6 +30,9 @@ export default function Home() {
   const me = person(ME_KEY)
   const posts = useDemo((s) => s.posts)
   const [composer, setComposer] = useState(null) // null | { pick: boolean }
+  // Publication ouverte depuis une notification (/home?post=…) : mise en avant et amenée à l'écran.
+  const focusId = params.get('post')
+  const focusComments = params.get('commentaires') === '1'
 
   const myPosts = posts.filter((p) => p.author === ME_KEY)
   const savedPosts = posts.filter((p) => p.saved)
@@ -45,15 +48,15 @@ export default function Home() {
     document.title = 'Fil · Kiff'
   }, [])
 
+  useEffect(() => {
+    if (!focusId) return undefined
+    // Laisse le temps à la carte d'apparaître (animation d'entrée) avant de défiler.
+    const t = setTimeout(() => document.getElementById(`post-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
+    return () => clearTimeout(t)
+  }, [focusId, posts.length])
+
   return (
     <div className="space-y-5">
-      <div role="note" className="flex items-start gap-3 rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-fg">
-        <Info size={18} className="mt-0.5 shrink-0 text-primary" />
-        <p>
-          <strong>Mode démo.</strong> Publiez, réagissez, commentez, ajoutez une story : tout est enregistré dans ce navigateur, sans serveur.
-        </p>
-      </div>
-
       <Tabs
         label="Filtrer le fil"
         value={tab}
@@ -97,7 +100,14 @@ export default function Home() {
 
       <AnimatePresence mode="popLayout" initial={false}>
         {visible.map((post, i) => (
-          <PostCard key={post.id} post={post} now={now} index={i} />
+          <PostCard
+            key={post.id}
+            post={post}
+            now={now}
+            index={i}
+            highlight={post.id === focusId}
+            openComments={post.id === focusId && focusComments}
+          />
         ))}
       </AnimatePresence>
 

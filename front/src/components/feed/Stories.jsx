@@ -214,7 +214,8 @@ export default function Stories({ now }) {
 
   return (
     <>
-      <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+      {/* p-1 : l'anneau (ring + offset) déborde de 4 px, sinon le défilement horizontal le coupe. */}
+      <div className="no-scrollbar -m-1 flex gap-3 overflow-x-auto p-1 pb-2">
         <div className="relative w-16 shrink-0">
           <button
             type="button"

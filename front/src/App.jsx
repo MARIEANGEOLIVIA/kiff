@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { MotionConfig } from 'motion/react'
 import { GOOGLE_CLIENT_ID } from './lib/env'
+import GuestOnly from './components/auth/GuestOnly'
 import ReportProvider from './components/report/ReportProvider'
 import ThemeProvider from './components/ThemeProvider'
 import { PageLoader } from './components/ui/KiffLoader'
@@ -18,6 +19,7 @@ const Loops = lazy(() => import('./pages/Loops'))
 const Events = lazy(() => import('./pages/Events'))
 const Photos = lazy(() => import('./pages/Photos'))
 const Profile = lazy(() => import('./pages/Profile'))
+const MemberProfile = lazy(() => import('./pages/MemberProfile'))
 const Messages = lazy(() => import('./pages/Messages'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
@@ -32,9 +34,10 @@ export default function App() {
       <ReportProvider>
         <Suspense fallback={<PageFallback />}>
           <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            {/* Déjà connecté sur cet appareil : directement dans l'application. */}
+            <Route path="/" element={<GuestOnly><Landing /></GuestOnly>} />
+            <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+            <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
             {/* Pages connectées : cadre commun (en-tête, navigation, colonnes). */}
             <Route element={<AppShell />}>
               <Route path="/home" element={<Home />} />
@@ -43,6 +46,7 @@ export default function App() {
               <Route path="/evenements" element={<Events />} />
               <Route path="/photos" element={<Photos />} />
               <Route path="/profil" element={<Profile />} />
+              <Route path="/profil/:handle" element={<MemberProfile />} />
               <Route path="/messages" element={<Messages />} />
               <Route path="/messages/:userId" element={<Messages />} />
               {/* Ancienne adresse de premier passage : redirige vers le profil. */}

@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bookmark, Flag, Heart, Link2, MoreHorizontal, Music2, Pencil, Plus, Trash2, Upload, Volume2, VolumeX } from 'lucide-react'
+import {
+  Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Music2, Pencil, Plus, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
+} from 'lucide-react'
 import KiffLoader from '../components/ui/KiffLoader'
-import PageHeader, { Empty } from '../components/app/PageHeader'
+import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
+import ProfileLink from '../components/ui/ProfileLink'
 import Menu from '../components/ui/Menu'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import {
-  MAX_CAPTION_LENGTH, MAX_VIDEO_SIZE, ME_KEY, createLoop, deleteLoop, editLoop, markLoopViewed, person, toggleLoopLike, toggleLoopSave, useDemo,
+  MAX_CAPTION_LENGTH, MAX_COMMENT_LENGTH, MAX_VIDEO_SIZE, ME_KEY, addLoopComment, createLoop, deleteLoop, deleteLoopComment, editLoop,
+  fetchLoopComments, loadSavedLoops, markLoopViewed, person, toggleLoopLike, toggleLoopSave, useDemo,
 } from '../lib/store'
 import { compressImage } from '../lib/images'
 import { formatCount, timeAgo } from '../lib/format'
@@ -138,6 +143,131 @@ function LoopForm({ loop, onDone }) {
   )
 }
 
+/** Messages laissés sous un loop : liste, envoi, suppression (son message, ou tout message reçu sur son loop). */
+function LoopComments({ loop }) {
+  const now = useNow()
+  const { reportContent } = useReport()
+  const [comments, setComments] = useState(null)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const list = useRef(null)
+  const me = person(ME_KEY)
+  const loopMine = loop.author === ME_KEY
+
+  useEffect(() => {
+    let alive = true
+    fetchLoopComments(loop.id)
+      .then((c) => alive && setComments(c))
+      .catch((err) => alive && setError(err.message))
+    return () => {
+      alive = false
+    }
+  }, [loop.id])
+
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight })
+  }, [comments?.length])
+
+  const send = async (e) => {
+    e.preventDefault()
+    const value = text.trim()
+    if (!value || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const c = await addLoopComment(loop.id, value)
+      setComments((cs) => [...(cs ?? []), c])
+      setText('')
+    } catch (err) {
+      setError(err.message || 'Envoi impossible.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (id) => {
+    const before = comments
+    setComments((cs) => cs.filter((c) => c.id !== id))
+    try {
+      await deleteLoopComment(loop.id, id)
+    } catch (err) {
+      setComments(before)
+      toast(err.message || 'Suppression impossible.', { tone: 'error' })
+    }
+  }
+
+  return (
+    <div className="flex max-h-[70svh] flex-col">
+      <div ref={list} className="-mx-1 min-h-32 flex-1 overflow-y-auto px-1" data-lenis-prevent>
+        {comments === null ? (
+          !error && (
+            <div className="grid place-items-center py-10">
+              <KiffLoader size={26} />
+            </div>
+          )
+        ) : comments.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted">Aucun message pour l’instant. Soyez le premier à réagir !</p>
+        ) : (
+          <ul className="space-y-3 py-1">
+            {comments.map((c) => {
+              const author = person(c.author)
+              const mine = c.author === ME_KEY
+              const items = [
+                (mine || loopMine) && { label: 'Supprimer', icon: Trash2, danger: true, onSelect: () => remove(c.id) },
+                !mine && {
+                  label: 'Signaler le message',
+                  icon: Flag,
+                  danger: true,
+                  onSelect: () => reportContent({ type: 'COMMENT', id: c.id, label: `le message de ${author.first}`, author: { id: author.handle, handle: author.handle } }),
+                },
+              ].filter(Boolean)
+              return (
+                <li key={c.id} className="flex gap-2.5">
+                  <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
+                    <Avatar person={author} size="h-8 w-8" />
+                  </ProfileLink>
+                  <div className="min-w-0 flex-1">
+                    <div className="inline-block max-w-full rounded-2xl bg-surface-strong px-3.5 py-2">
+                      <ProfileLink person={author} className="block text-sm font-semibold text-fg hover:underline">{mine ? 'Vous' : author.name}</ProfileLink>
+                      <p className="whitespace-pre-line break-words text-sm text-fg">{c.text}</p>
+                    </div>
+                    <p className="mt-0.5 px-2 text-[11px] text-muted">{timeAgo(c.createdAt, now)}</p>
+                  </div>
+                  {items.length > 0 && <Menu label={`Options du message de ${author.first}`} icon={MoreHorizontal} buttonClassName="h-8 w-8" items={items} />}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-500">{error}</p>}
+      <form onSubmit={send} className="mt-3 flex items-center gap-2.5 border-t border-line pt-3">
+        <Avatar person={me} size="h-8 w-8" />
+        <label className="flex-1">
+          <span className="sr-only">Écrire un message</span>
+          <input
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={MAX_COMMENT_LENGTH}
+            placeholder={loopMine ? 'Répondre…' : `Réagir au loop de ${person(loop.author).first}…`}
+            className="w-full rounded-full bg-surface-strong px-4 py-2.5 text-sm text-fg outline-none ring-primary/40 placeholder:text-muted/70 focus:ring-2"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={!text.trim() || busy}
+          aria-label="Envoyer le message"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition disabled:opacity-40"
+        >
+          {busy ? <KiffLoader size={16} /> : <SendHorizontal size={17} />}
+        </button>
+      </form>
+    </div>
+  )
+}
+
 function LoopMedia({ loop, active, muted }) {
   const videoUrl = loop.kind === 'video' ? loop.src : null
   const video = useRef(null)
@@ -173,7 +303,7 @@ function LoopMedia({ loop, active, muted }) {
   )
 }
 
-function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete }) {
+function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments }) {
   const { reportContent } = useReport()
   const root = useRef(null)
   const [active, setActive] = useState(false)
@@ -216,7 +346,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete }) {
   const side = 'flex flex-col items-center gap-1 text-xs font-semibold text-white drop-shadow'
 
   return (
-    <section ref={root} className="flex h-[var(--loop-h)] snap-start snap-always items-center justify-center py-2">
+    <section ref={root} id={`loop-${loop.id}`} className="flex h-[var(--loop-h)] snap-start snap-always items-center justify-center py-2">
       <div
         className="relative h-full max-h-[820px] w-full max-w-[min(100%,calc(var(--loop-h)*0.5625))] overflow-hidden rounded-[1.75rem] bg-black shadow-2xl shadow-black/30"
         onDoubleClick={() => {
@@ -255,12 +385,20 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete }) {
 
         {/* Actions */}
         <div className="absolute bottom-24 right-3 flex flex-col items-center gap-5">
-          <Avatar person={author} size="h-11 w-11" className="rounded-full ring-2 ring-white" />
+          <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
+            <Avatar person={author} size="h-11 w-11" className="rounded-full ring-2 ring-white" />
+          </ProfileLink>
           <motion.button type="button" whileTap={{ scale: 0.8 }} onClick={like} aria-pressed={loop.liked} aria-label={loop.liked ? 'Je n’aime plus' : 'J’aime'} className={side}>
             <span className="grid h-11 w-11 place-items-center rounded-full bg-black/30 backdrop-blur">
               <Heart size={24} className={loop.liked ? 'fill-red-500 text-red-500' : ''} />
             </span>
             {formatCount(loop.likes)}
+          </motion.button>
+          <motion.button type="button" whileTap={{ scale: 0.8 }} onClick={onComments} aria-label={`Messages (${loop.comments ?? 0})`} className={side}>
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-black/30 backdrop-blur">
+              <MessageCircle size={23} />
+            </span>
+            {formatCount(loop.comments ?? 0)}
           </motion.button>
           <motion.button
             type="button"
@@ -285,7 +423,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete }) {
 
         <div className="absolute inset-x-4 bottom-4 pr-14 text-white">
           <p className="font-semibold drop-shadow">
-            {mine ? 'Vous' : author.name} <span className="font-normal opacity-80">· {timeAgo(loop.createdAt, now)}</span>
+            {mine ? 'Vous' : <ProfileLink person={author} className="hover:underline">{author.name}</ProfileLink>} <span className="font-normal opacity-80">· {timeAgo(loop.createdAt, now)}</span>
           </p>
           {loop.caption && <p className="mt-1 line-clamp-3 text-sm drop-shadow">{loop.caption}</p>}
           <p className="mt-2 flex items-center gap-1.5 text-xs opacity-90">
@@ -298,8 +436,14 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete }) {
 }
 
 export default function Loops() {
-  const loops = useDemo((s) => s.loops)
+  const feed = useDemo((s) => s.loops)
+  const saved = useDemo((s) => s.savedLoops)
+  const memberLoops = useDemo((s) => s.member?.loops)
   const now = useNow()
+  const [params, setParams] = useSearchParams()
+  const focusId = params.get('loop')
+  const [tab, setTab] = useState('all')
+  const [commentsFor, setCommentsFor] = useState(null) // loop dont le panneau de messages est ouvert
   const [muted, setMuted] = useState(true)
   const scroller = useRef(null)
   const [form, setForm] = useState(null) // null | { loop?: object }
@@ -308,6 +452,30 @@ export default function Loops() {
   useEffect(() => {
     document.title = 'Loops · Kiff'
   }, [])
+
+  // Onglet « Enregistrés » : rechargé à chaque ouverture (enregistrements faits ailleurs).
+  useEffect(() => {
+    if (tab !== 'saved') return
+    loadSavedLoops().catch((err) => toast(err.message || 'Chargement impossible.', { tone: 'error' }))
+  }, [tab])
+
+  // Loop ouvert depuis un profil (/loops?loop=…) : ajouté en tête s'il n'est pas dans le fil.
+  const focused = focusId && !feed.some((l) => l.id === focusId) ? memberLoops?.find((l) => l.id === focusId) : null
+  const loops = tab === 'saved' ? saved : focused ? [focused, ...feed] : feed
+
+  useEffect(() => {
+    if (!focusId || tab !== 'all') return
+    const el = document.getElementById(`loop-${focusId}`)
+    if (el) scroller.current?.scrollTo({ top: el.offsetTop - scroller.current.offsetTop })
+  }, [focusId, tab])
+
+  const switchTab = (t) => {
+    setTab(t)
+    if (focusId) setParams({}, { replace: true })
+    scroller.current?.scrollTo({ top: 0 })
+  }
+  // Le panneau suit le loop (compteur de messages à jour).
+  const commentsLoop = commentsFor && (loops ?? []).find((l) => l.id === commentsFor)
 
   return (
     <>
@@ -321,8 +489,26 @@ export default function Loops() {
         }
       />
 
-      {loops.length === 0 ? (
-        <Empty title="Aucun loop" text="Publiez votre première vidéo courte !" />
+      <Tabs
+        label="Loops à afficher"
+        value={tab}
+        onChange={switchTab}
+        tabs={[
+          { id: 'all', label: 'Pour vous' },
+          { id: 'saved', label: 'Enregistrés', count: saved ? saved.filter((l) => l.saved).length : undefined },
+        ]}
+      />
+
+      {loops === null ? (
+        <div className="grid place-items-center py-20">
+          <KiffLoader size={32} />
+        </div>
+      ) : loops.length === 0 ? (
+        tab === 'saved' ? (
+          <Empty title="Aucun loop enregistré" text="Touchez « Garder » sur un loop pour le retrouver ici." />
+        ) : (
+          <Empty title="Aucun loop" text="Publiez votre première vidéo courte !" />
+        )
       ) : (
         // Hauteur d’un loop = écran moins en-tête, titre de page et barre mobile.
         <div
@@ -339,6 +525,7 @@ export default function Loops() {
               onToggleMute={() => setMuted((m) => !m)}
               onEdit={() => setForm({ loop })}
               onDelete={() => setToDelete(loop.id)}
+              onComments={() => setCommentsFor(loop.id)}
             />
           ))}
         </div>
@@ -353,6 +540,9 @@ export default function Loops() {
             setForm(null)
           }}
         />
+      </Modal>
+      <Modal open={Boolean(commentsLoop)} onClose={() => setCommentsFor(null)} title={commentsLoop ? `Messages · ${formatCount(commentsLoop.comments ?? 0)}` : 'Messages'}>
+        {commentsLoop && <LoopComments key={commentsLoop.id} loop={commentsLoop} />}
       </Modal>
       <ConfirmDialog
         open={toDelete !== null}

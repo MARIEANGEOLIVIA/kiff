@@ -1,14 +1,16 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, count, desc, eq, inArray, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
-import { personColumns, toPerson } from '../common/person.js';
+import { and, asc, count, desc, eq, inArray, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { type Person, personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
-import { loopLikes, loops, loopSaves, media, users } from '../db/schema.js';
+import { loopComments, loopLikes, loops, loopSaves, media, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
 import { RelationsService } from '../social/relations.service.js';
 
 type LoopRow = typeof loops.$inferSelect;
+
+const toLoopComment = (c: typeof loopComments.$inferSelect, author: Person) => ({ id: c.id, author, text: c.text, createdAt: c.createdAt });
 
 @Injectable()
 export class LoopsService {
@@ -18,10 +20,14 @@ export class LoopsService {
     private readonly mediaService: MediaService,
   ) {}
 
-  async list(viewerId: string, limit: number, cursorValue?: string, view: 'all' | 'mine' | 'saved' = 'all') {
+  async list(viewerId: string, limit: number, cursorValue?: string, view: 'all' | 'mine' | 'saved' | 'user' = 'all', userId?: string) {
     const hidden = await this.relations.hiddenIds(viewerId);
     const conditions: (SQL | undefined)[] = [hidden.length ? notInArray(loops.authorId, hidden) : undefined];
     if (view === 'mine') conditions.push(eq(loops.authorId, viewerId));
+    if (view === 'user') {
+      if (!userId) throw new BadRequestException('userId est requis avec view=user.');
+      conditions.push(eq(loops.authorId, userId));
+    }
     const cursor = decodeCursor(cursorValue);
     if (cursor) conditions.push(or(lt(loops.createdAt, cursor.createdAt), and(eq(loops.createdAt, cursor.createdAt), lt(loops.id, cursor.id))));
     const base = this.db.select({ loop: loops }).from(loops);
@@ -94,6 +100,40 @@ export class LoopsService {
     await this.db.update(loops).set({ views: sql`${loops.views} + 1` }).where(eq(loops.id, id));
   }
 
+  /* ---------- Comments ---------- */
+
+  async listComments(viewerId: string, loopId: string) {
+    await this.visible(viewerId, loopId);
+    const hidden = await this.relations.hiddenIds(viewerId);
+    const rows = await this.db
+      .select({ comment: loopComments, author: personColumns })
+      .from(loopComments)
+      .innerJoin(users, eq(users.id, loopComments.authorId))
+      .where(and(eq(loopComments.loopId, loopId), hidden.length ? notInArray(loopComments.authorId, hidden) : undefined))
+      .orderBy(asc(loopComments.createdAt), asc(loopComments.id));
+    return rows.map((r) => toLoopComment(r.comment, toPerson(r.author)));
+  }
+
+  async addComment(authorId: string, loopId: string, text: string) {
+    await this.visible(authorId, loopId);
+    const [c] = await this.db.insert(loopComments).values({ loopId, authorId, text }).returning();
+    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
+    return toLoopComment(c!, toPerson(author!));
+  }
+
+  /** The comment's author or the loop's author may delete it. */
+  async deleteComment(userId: string, loopId: string, commentId: string) {
+    const loop = await this.visible(userId, loopId);
+    const [c] = await this.db
+      .select({ authorId: loopComments.authorId })
+      .from(loopComments)
+      .where(and(eq(loopComments.id, commentId), eq(loopComments.loopId, loopId)))
+      .limit(1);
+    if (!c) throw new NotFoundException('Commentaire introuvable.');
+    if (c.authorId !== userId && loop.authorId !== userId) throw new ForbiddenException('Vous ne pouvez pas supprimer ce commentaire.');
+    await this.db.delete(loopComments).where(eq(loopComments.id, commentId));
+  }
+
   private async visible(viewerId: string, id: string): Promise<LoopRow> {
     const [loop] = await this.db.select().from(loops).where(eq(loops.id, id)).limit(1);
     if (!loop || (loop.authorId !== viewerId && (await this.relations.isBlockedBetween(viewerId, loop.authorId)))) throw new NotFoundException('Loop introuvable.');
@@ -118,7 +158,7 @@ export class LoopsService {
   private async hydrate(viewerId: string, rows: LoopRow[]) {
     if (!rows.length) return [];
     const ids = rows.map((l) => l.id);
-    const [authors, likes, liked, saved] = await Promise.all([
+    const [authors, likes, liked, saved, commentCounts] = await Promise.all([
       this.db
         .select(personColumns)
         .from(users)
@@ -132,7 +172,9 @@ export class LoopsService {
         .select({ loopId: loopSaves.loopId })
         .from(loopSaves)
         .where(and(inArray(loopSaves.loopId, ids), eq(loopSaves.userId, viewerId))),
+      this.db.select({ loopId: loopComments.loopId, n: count() }).from(loopComments).where(inArray(loopComments.loopId, ids)).groupBy(loopComments.loopId),
     ]);
+    const commentCount = new Map(commentCounts.map((c) => [c.loopId, Number(c.n)]));
     const authorById = new Map(authors.map((a) => [a.id, toPerson(a)]));
     const likeCount = new Map(likes.map((l) => [l.loopId, Number(l.n)]));
     const likedSet = new Set(liked.map((l) => l.loopId));
@@ -149,6 +191,7 @@ export class LoopsService {
       likes: likeCount.get(l.id) ?? 0,
       liked: likedSet.has(l.id),
       saved: savedSet.has(l.id),
+      comments: commentCount.get(l.id) ?? 0,
     }));
   }
 }

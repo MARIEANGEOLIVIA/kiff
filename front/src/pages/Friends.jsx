@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Check, Flag, MapPin, MessageCircle, MoreHorizontal, Phone, Search, UserMinus, UserPlus, Video, X } from 'lucide-react'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar, { AvatarStack } from '../components/ui/Avatar'
+import ProfileLink from '../components/ui/ProfileLink'
 import Menu from '../components/ui/Menu'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import {
@@ -33,9 +34,11 @@ function Card({ personKey, friends, children, footer }) {
       className="flex flex-col rounded-[1.5rem] border border-line bg-surface p-4"
     >
       <div className="flex items-start gap-3">
-        <Avatar person={p} size="h-14 w-14" />
+        <ProfileLink person={p} aria-label={`Profil de ${p.name}`}>
+          <Avatar person={p} size="h-14 w-14" />
+        </ProfileLink>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate font-semibold text-fg">{p.name}</p>
+          <ProfileLink person={p} className="block truncate font-semibold text-fg hover:underline">{p.name}</ProfileLink>
           <p className="truncate text-xs text-muted">@{p.handle}</p>
           <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted">
             <MapPin size={12} /> {p.city}, {p.country}

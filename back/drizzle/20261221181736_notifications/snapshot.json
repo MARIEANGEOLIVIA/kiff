@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "032a9351-75b7-41a6-91a1-49c874e18d2d",
+  "prevIds": [
+    "4adbb064-5135-4846-847f-4839ab43ec21"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "notifications_seen_at"
+      ],
+      "writes": [
+        "s|col|public.users.notifications_seen_at",
+        "n|col|public.users.notifications_seen_at",
+        "e|col|public.users.notifications_seen_at"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "notifications_seen_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

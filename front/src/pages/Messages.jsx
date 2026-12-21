@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import PageHeader, { Empty } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
+import ProfileLink from '../components/ui/ProfileLink'
 import KiffLoader from '../components/ui/KiffLoader'
 import Lightbox from '../components/ui/Lightbox'
 import { useCall } from '../lib/callContext'
@@ -257,9 +258,11 @@ function Thread({ userId }) {
         <button type="button" onClick={() => navigate('/messages')} aria-label="Retour aux conversations" className="grid h-10 w-10 place-items-center rounded-full hover:bg-surface-strong">
           <ArrowLeft size={20} />
         </button>
-        <Avatar person={p} size="h-10 w-10" online={thread?.online} />
+        <ProfileLink person={p} aria-label={`Profil de ${p.name}`}>
+          <Avatar person={p} size="h-10 w-10" online={thread?.online} />
+        </ProfileLink>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate font-semibold text-fg">{p.name}</p>
+          <ProfileLink person={p} className="block truncate font-semibold text-fg hover:underline">{p.name}</ProfileLink>
           <p className="truncate text-xs text-muted">{thread?.online ? 'En ligne' : p.handle ? `@${p.handle}` : ''}</p>
         </div>
         {canMessage && (

@@ -109,6 +109,28 @@ describe('Media, stories, loops, events, album, reports (e2e)', () => {
       await ctx.http.delete(`${API}/loops/${loopId}/save`).set(friend.auth).expect(204);
     });
 
+    it('comments: anyone posts, author of the comment or of the loop deletes', async () => {
+      const c1 = await ctx.http.post(`${API}/loops/${loopId}/comments`).set(friend.auth).send({ text: ' Trop bien ! ' }).expect(201);
+      expect(c1.body).toMatchObject({ text: 'Trop bien !', author: { id: friend.id } });
+      const c2 = await ctx.http.post(`${API}/loops/${loopId}/comments`).set(stranger.auth).send({ text: 'Bravo' }).expect(201);
+      await ctx.http.post(`${API}/loops/${loopId}/comments`).set(friend.auth).send({ text: '  ' }).expect(400);
+      const list = await ctx.http.get(`${API}/loops/${loopId}/comments`).set(me.auth).expect(200);
+      expect(list.body.map((c: { id: string }) => c.id)).toEqual([c1.body.id, c2.body.id]);
+      const loops = await ctx.http.get(`${API}/loops`).set(me.auth).expect(200);
+      expect(loops.body.items[0]).toMatchObject({ id: loopId, comments: 2 });
+      await ctx.http.delete(`${API}/loops/${loopId}/comments/${c1.body.id}`).set(stranger.auth).expect(403);
+      await ctx.http.delete(`${API}/loops/${loopId}/comments/${c1.body.id}`).set(friend.auth).expect(204);
+      await ctx.http.delete(`${API}/loops/${loopId}/comments/${c2.body.id}`).set(me.auth).expect(204);
+      expect((await ctx.http.get(`${API}/loops/${loopId}/comments`).set(me.auth).expect(200)).body).toEqual([]);
+    });
+
+    it('lists the loops of one member', async () => {
+      const res = await ctx.http.get(`${API}/loops`).query({ view: 'user', userId: me.id }).set(stranger.auth).expect(200);
+      expect(res.body.items.map((l: { id: string }) => l.id)).toEqual([loopId]);
+      const none = await ctx.http.get(`${API}/loops`).query({ view: 'user', userId: friend.id }).set(stranger.auth).expect(200);
+      expect(none.body.items).toEqual([]);
+    });
+
     it('edits the caption (author only)', async () => {
       await ctx.http.patch(`${API}/loops/${loopId}`).set(friend.auth).send({ caption: 'x' }).expect(403);
       const res = await ctx.http.patch(`${API}/loops/${loopId}`).set(me.auth).send({ caption: 'Nouvelle légende' }).expect(200);

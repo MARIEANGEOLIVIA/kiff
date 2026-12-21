@@ -5,7 +5,8 @@
  *   npm run db:seed            adds the data if the demo account does not exist yet
  *   npm run db:seed -- --reset deletes the demo members (and everything they made), then re-creates them
  *
- * Demo account: demo@kiff.app (or zawadi.m) / KiffDemo2026. Never run this against production.
+ * Demo account: demo@kiff.app (or zawadi.m) / KiffDemo2026. Never run this against production:
+ * the script refuses any database that is not local unless --allow-remote is passed.
  */
 import './load-env.js';
 import { PasswordHasher } from '@nestjs/authentication';
@@ -46,6 +47,11 @@ type Key = keyof typeof PEOPLE;
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is missing (.env.local or .env).');
 if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed demo data in production.');
+// Demo data is for local databases only: a hosted database (Neon...) may be the production one.
+const isLocal = url.startsWith('pglite:') || /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url);
+if (!isLocal && !process.argv.includes('--allow-remote')) {
+  throw new Error('Refusing to seed a remote database: use a local one (DATABASE_URL=pglite:./.data/pglite), or pass --allow-remote.');
+}
 
 const db = await openDatabase(url, true);
 const reset = process.argv.includes('--reset');

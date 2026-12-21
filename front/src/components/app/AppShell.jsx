@@ -2,18 +2,20 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  Bell, CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
+  CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
   SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
 import CallProvider from '../calls/CallProvider'
 import { refreshUnread, resetMessages, useMessages } from '../../lib/messages'
 import { startRealtime, stopRealtime } from '../../lib/realtime'
+import { startNotifications, stopNotifications } from '../../lib/notifications'
 import { logout as apiLogout } from '../../lib/auth'
 import { getAccessToken, refreshSession } from '../../lib/session'
 import { Logo } from '../landing/Header'
 import Avatar from '../ui/Avatar'
 import Menu from '../ui/Menu'
+import NotificationsMenu from './NotificationsMenu'
 import ThemeToggle from '../ui/ThemeToggle'
 import Toaster from '../ui/Toaster'
 import { useReport } from '../../lib/reportContext'
@@ -216,11 +218,13 @@ export default function AppShell() {
       if (!alive) return
       // Messages et appels en direct tant que l'utilisateur est dans l'application.
       startRealtime()
+      startNotifications()
       refreshUnread().catch(() => {})
     })()
     return () => {
       alive = false
       stopRealtime()
+      stopNotifications()
     }
     // Une seule fois au montage du cadre connecté.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -228,6 +232,7 @@ export default function AppShell() {
 
   const logout = async () => {
     stopRealtime()
+    stopNotifications()
     resetMessages()
     await apiLogout()
     navigate('/', { replace: true })
@@ -253,7 +258,7 @@ export default function AppShell() {
   return (
     <CallProvider>
     <div className="min-h-svh bg-bg pb-24 text-fg lg:pb-10">
-      <header className="glass sticky top-0 z-30 border-x-0 border-t-0">
+      <header className="app-bar sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
           <Link to="/home" aria-label="Kiff, fil d’actualité">
             <Logo />
@@ -265,10 +270,7 @@ export default function AppShell() {
           </label>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
-            <button type="button" aria-label="Notifications" className="relative grid h-10 w-10 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-fg">
-              <Bell size={20} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-            </button>
+            <NotificationsMenu />
             <Menu label="Aide" icon={LifeBuoy} buttonClassName="h-10 w-10" items={[{ label: 'Signaler un problème', icon: Flag, onSelect: reportProblem }]} />
             <Menu
               label="Menu du profil"
@@ -320,7 +322,7 @@ export default function AppShell() {
         </aside>
       </div>
 
-      <nav aria-label="Navigation mobile" className="glass fixed inset-x-0 bottom-0 z-30 flex justify-around border-x-0 border-b-0 py-2 lg:hidden">
+      <nav aria-label="Navigation mobile" className="app-bar fixed inset-x-0 bottom-0 z-30 flex justify-around border-t py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         {NAV.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}

@@ -70,6 +70,8 @@ const initialState = () => ({
   sentRequests: [],
   suggestions: [],
   loops: [],
+  savedLoops: null, // chargés à l'ouverture de l'onglet « Enregistrés »
+  member: null, // profil d'un autre membre : { key, profile, posts, loops }
   events: [],
   album: [],
 })
@@ -255,8 +257,13 @@ export function profileChecklist(p) {
 
 /* ---------- Publications ---------- */
 
-const replacePost = (post) => withPeople((people) => ({ posts: state.posts.map((p) => (p.id === post.id ? toPost(people, post) : p)) }))
-const updatePost = (id, fn) => set((s) => ({ posts: s.posts.map((p) => (p.id === id ? fn(p) : p)) }))
+/** Une publication peut être dans le fil et/ou sur le profil d'un membre : on met à jour les deux listes. */
+function mapPosts(s, fn) {
+  return { posts: s.posts.map(fn), member: s.member && { ...s.member, posts: s.member.posts.map(fn) } }
+}
+const findPost = (id) => state.posts.find((p) => p.id === id) ?? state.member?.posts.find((p) => p.id === id)
+const replacePost = (post) => withPeople((people) => mapPosts(state, (p) => (p.id === post.id ? toPost(people, post) : p)))
+const updatePost = (id, fn) => set((s) => mapPosts(s, (p) => (p.id === id ? fn(p) : p)))
 
 export async function createPost({ text, photos }) {
   const post = await apiPost('/posts', { text: text.trim(), photos: await uploadAll(photos) })
@@ -274,7 +281,7 @@ export async function deletePost(id) {
 }
 
 export async function toggleSave(id) {
-  const post = state.posts.find((p) => p.id === id)
+  const post = findPost(id)
   if (!post) return
   updatePost(id, (p) => ({ ...p, saved: !p.saved }))
   await (post.saved ? apiDelete(`/posts/${id}/save`) : apiPut(`/posts/${id}/save`)).catch(failed)
@@ -282,7 +289,7 @@ export async function toggleSave(id) {
 
 /** Pose, change ou retire (même réaction) la réaction de l'utilisateur. */
 export async function react(id, type) {
-  const post = state.posts.find((p) => p.id === id)
+  const post = findPost(id)
   if (!post) return
   const next = post.myReaction === type ? null : type
   updatePost(id, (p) => {
@@ -304,7 +311,7 @@ export async function react(id, type) {
 export async function addComment(postId, text) {
   try {
     const c = await apiPost(`/posts/${postId}/comments`, { text: text.trim() })
-    withPeople((people) => ({ posts: state.posts.map((p) => (p.id === postId ? { ...p, comments: [...p.comments, toComment(people, c)] } : p)) }))
+    withPeople((people) => mapPosts(state, (p) => (p.id === postId ? { ...p, comments: [...p.comments, toComment(people, c)] } : p)))
   } catch (err) {
     failed(err)
   }
@@ -391,7 +398,16 @@ export async function removeFriend(key) {
 
 /* ---------- Loops ---------- */
 
-const updateLoop = (id, fn) => set((s) => ({ loops: s.loops.map((l) => (l.id === id ? fn(l) : l)) }))
+/** Un loop peut être dans le fil, les enregistrés et/ou le profil d'un membre. */
+function mapLoops(s, fn) {
+  return {
+    loops: s.loops.map(fn),
+    savedLoops: s.savedLoops && s.savedLoops.map(fn),
+    member: s.member && { ...s.member, loops: s.member.loops.map(fn) },
+  }
+}
+const findLoop = (id) => state.loops.find((l) => l.id === id) ?? state.savedLoops?.find((l) => l.id === id) ?? state.member?.loops.find((l) => l.id === id)
+const updateLoop = (id, fn) => set((s) => mapLoops(s, (l) => (l.id === id ? fn(l) : l)))
 
 /** Publie un loop : vidéo (fichier envoyé au stockage) ou photo (data URL). */
 export async function createLoop({ file, image, caption }) {
@@ -403,16 +419,16 @@ export async function createLoop({ file, image, caption }) {
 
 export async function editLoop(id, caption) {
   const loop = await apiPatch(`/loops/${id}`, { caption: caption.trim() })
-  withPeople((people) => ({ loops: state.loops.map((l) => (l.id === id ? toLoop(people, loop) : l)) }))
+  withPeople((people) => mapLoops(state, (l) => (l.id === id ? toLoop(people, loop) : l)))
 }
 
 export async function deleteLoop(id) {
-  set((s) => ({ loops: s.loops.filter((l) => l.id !== id) }))
+  set((s) => ({ loops: s.loops.filter((l) => l.id !== id), savedLoops: s.savedLoops && s.savedLoops.filter((l) => l.id !== id) }))
   await apiDelete(`/loops/${id}`).catch(failed)
 }
 
 export async function toggleLoopLike(id) {
-  const loop = state.loops.find((l) => l.id === id)
+  const loop = findLoop(id)
   if (!loop) return
   updateLoop(id, (l) => ({ ...l, liked: !l.liked, likes: l.likes + (l.liked ? -1 : 1) }))
   try {
@@ -424,10 +440,43 @@ export async function toggleLoopLike(id) {
 }
 
 export async function toggleLoopSave(id) {
-  const loop = state.loops.find((l) => l.id === id)
+  const loop = findLoop(id)
   if (!loop) return
   updateLoop(id, (l) => ({ ...l, saved: !l.saved }))
+  // Nouvel enregistrement : il apparaît en tête de l'onglet « Enregistrés » (s'il est déjà chargé).
+  if (!loop.saved && state.savedLoops && !state.savedLoops.some((l) => l.id === id)) {
+    set((s) => ({ savedLoops: [{ ...loop, saved: true }, ...s.savedLoops] }))
+  }
   await (loop.saved ? apiDelete(`/loops/${id}/save`) : apiPut(`/loops/${id}/save`)).catch(failed)
+}
+
+/** Loops enregistrés par l'utilisateur (onglet « Enregistrés »). */
+export async function loadSavedLoops() {
+  const res = await apiGet('/loops?view=saved&limit=50')
+  withPeople((people) => ({ savedLoops: res.items.map((l) => toLoop(people, l)) }))
+}
+
+/* Messages sous un loop : chargés à l'ouverture du panneau, gardés dans le composant. */
+export async function fetchLoopComments(id) {
+  const list = await apiGet(`/loops/${id}/comments`)
+  const people = { ...state.people }
+  const comments = list.map((c) => ({ id: c.id, author: remember(people, c.author), text: c.text, createdAt: ms(c.createdAt) }))
+  set({ people })
+  return comments
+}
+
+export async function addLoopComment(id, text) {
+  const c = await apiPost(`/loops/${id}/comments`, { text: text.trim() })
+  const people = { ...state.people }
+  const comment = { id: c.id, author: remember(people, c.author), text: c.text, createdAt: ms(c.createdAt) }
+  set({ people })
+  updateLoop(id, (l) => ({ ...l, comments: (l.comments ?? 0) + 1 }))
+  return comment
+}
+
+export async function deleteLoopComment(id, commentId) {
+  await apiDelete(`/loops/${id}/comments/${commentId}`)
+  updateLoop(id, (l) => ({ ...l, comments: Math.max(0, (l.comments ?? 1) - 1) }))
 }
 
 /** Compte une vue (une fois par loop et par visite). */
@@ -436,6 +485,32 @@ export function markLoopViewed(id) {
   if (viewed.has(id)) return
   viewed.add(id)
   apiPost(`/loops/${id}/view`).catch(() => {})
+}
+
+/* ---------- Profil d'un autre membre ---------- */
+
+/**
+ * Charge le profil public d'un membre (par @handle ou id) avec ses publications et ses loops.
+ * Le serveur ne renvoie que les informations que ce membre autorise à voir.
+ */
+export async function loadMember(handle) {
+  const profile = await apiGet(`/users/${encodeURIComponent(handle)}`)
+  const [posts, loops] = await Promise.all([
+    apiGet(`/posts?view=user&userId=${profile.id}&limit=50`),
+    apiGet(`/loops?view=user&userId=${profile.id}&limit=50`),
+  ])
+  withPeople((people) => {
+    remember(people, profile)
+    return {
+      member: {
+        key: profile.id,
+        profile,
+        posts: posts.items.map((p) => toPost(people, p)),
+        loops: loops.items.map((l) => toLoop(people, l)),
+      },
+    }
+  })
+  return profile
 }
 
 /* ---------- Événements ---------- */

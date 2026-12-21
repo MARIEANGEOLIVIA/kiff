@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Send, SmilePlus, Trash2, UserX } from 'lucide-react'
 import Avatar from '../ui/Avatar'
+import ProfileLink from '../ui/ProfileLink'
 import Menu from '../ui/Menu'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import Lightbox from '../ui/Lightbox'
@@ -153,9 +154,10 @@ function Photos({ post }) {
   )
 }
 
-export default function PostCard({ post, now, index = 0 }) {
+export default function PostCard({ post, now, index = 0, highlight = false, openComments = false }) {
   const { reportContent } = useReport()
-  const [showComments, setShowComments] = useState(false)
+  // Ouverte depuis une notification de commentaire : la discussion est déjà dépliée.
+  const [showComments, setShowComments] = useState(openComments)
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const author = person(post.author)
@@ -212,12 +214,15 @@ export default function PostCard({ post, now, index = 0 }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.2 } }}
       transition={{ delay: Math.min(index, 4) * 0.06 }}
-      className="rounded-[1.5rem] border border-line bg-surface p-4 sm:p-5"
+      id={`post-${post.id}`}
+      className={`scroll-mt-24 rounded-[1.5rem] border bg-surface p-4 sm:p-5 ${highlight ? 'border-primary ring-2 ring-primary/40' : 'border-line'}`}
     >
       <header className="flex items-center gap-3">
-        <Avatar person={author} size="h-11 w-11" />
+        <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
+          <Avatar person={author} size="h-11 w-11" />
+        </ProfileLink>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate font-semibold text-fg">{author.name}</p>
+          <ProfileLink person={author} className="block truncate font-semibold text-fg hover:underline">{author.name}</ProfileLink>
           <p className="text-xs text-muted">
             @{author.handle} · {timeAgo(post.createdAt, now)}
             {post.editedAt && ' · modifiée'}

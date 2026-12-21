@@ -16,6 +16,7 @@ import { HealthModule } from './health/health.controller.js';
 import { LoopsModule } from './loops/loops.module.js';
 import { MediaModule } from './media/media.module.js';
 import { MessagesModule } from './messages/messages.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { ReportsModule } from './reports/reports.controller.js';
@@ -70,6 +71,7 @@ class RateLimitModule {}
     ReportsModule,
     RealtimeModule,
     MessagesModule,
+    NotificationsModule,
     CallsModule,
   ],
 })

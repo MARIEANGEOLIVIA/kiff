@@ -130,6 +130,15 @@ html.lenis body {
   -webkit-backdrop-filter: blur(12px);
 }
 
+/* Barres fixes de l'application (haut et bas) : fond presque opaque, le contenu qui défile
+   dessous ne doit pas se mélanger aux icônes. */
+.app-bar {
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  border-color: var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
