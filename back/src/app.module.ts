@@ -12,6 +12,7 @@ import { env } from './config/env.js';
 import { openDatabase } from './db/database.js';
 import { EventsModule } from './events/events.module.js';
 import { FriendsModule } from './friends/friends.module.js';
+import { GroupsModule } from './groups/groups.module.js';
 import { HealthModule } from './health/health.controller.js';
 import { LoopsModule } from './loops/loops.module.js';
 import { MediaModule } from './media/media.module.js';
@@ -71,6 +72,7 @@ class RateLimitModule {}
     ReportsModule,
     RealtimeModule,
     MessagesModule,
+    GroupsModule,
     NotificationsModule,
     CallsModule,
   ],

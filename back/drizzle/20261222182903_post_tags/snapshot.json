@@ -1,0 +1,232 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a5cd7379-ce7d-49f5-a130-af223e199ab7",
+  "prevIds": [
+    "c3fc1d95-5d68-481d-9957-c9f7e99e6a2c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "post_tags"
+      ],
+      "writes": [
+        "s|tbl|public.post_tags",
+        "n|tbl|public.post_tags",
+        "e|tbl|public.post_tags",
+        "n|rel|public.post_tags",
+        "n|type|public.post_tags",
+        "n|rel|public.post_tags_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "post_tags",
+        "post_tags_user_idx"
+      ],
+      "writes": [
+        "s|idx|public.post_tags_user_idx",
+        "n|idx|public.post_tags_user_idx",
+        "e|idx|public.post_tags_user_idx",
+        "n|rel|public.post_tags_user_idx"
+      ],
+      "reads": [
+        "n|tbl|public.post_tags",
+        "n|sch|public",
+        "n|col|public.post_tags.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "post_tags"
+      ],
+      "writes": [
+        "s|fk|public.post_tags.post_tags_post_id_posts_id_fkey",
+        "n|fk|public.post_tags.post_tags_post_id_posts_id_fkey",
+        "e|fk|public.post_tags.post_tags_post_id_posts_id_fkey",
+        "n|con|public.post_tags.post_tags_post_id_posts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.post_tags",
+        "n|sch|public",
+        "n|tbl|public.posts",
+        "n|sch|public",
+        "n|col|public.post_tags.post_id",
+        "n|col|public.posts.id",
+        "e|uniqueness|public.posts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "post_tags"
+      ],
+      "writes": [
+        "s|fk|public.post_tags.post_tags_user_id_users_id_fkey",
+        "n|fk|public.post_tags.post_tags_user_id_users_id_fkey",
+        "e|fk|public.post_tags.post_tags_user_id_users_id_fkey",
+        "n|con|public.post_tags.post_tags_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.post_tags",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.post_tags.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "post_tags",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "post_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "post_tags_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "post_tags_post_id_posts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "post_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "posts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "post_tags_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "post_tags",
+        "name": "post_tags_pkey",
+        "columns": [
+          "post_id",
+          "user_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

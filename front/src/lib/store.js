@@ -128,6 +128,8 @@ const toPost = (people, p) => ({
   myReaction: p.myReaction,
   saved: p.saved,
   comments: p.comments.map((c) => toComment(people, c)),
+  // Amis identifiés « avec … » (clés de personnes).
+  tags: (p.tags ?? []).map((t) => remember(people, t)),
 })
 
 const toLoop = (people, l) => ({ ...l, author: remember(people, l.author), createdAt: ms(l.createdAt) })
@@ -274,14 +276,19 @@ const findPost = (id) => state.posts.find((p) => p.id === id) ?? state.member?.p
 const replacePost = (post) => withPeople((people) => mapPosts(state, (p) => (p.id === post.id ? toPost(people, post) : p)))
 const updatePost = (id, fn) => set((s) => mapPosts(s, (p) => (p.id === id ? fn(p) : p)))
 
-export async function createPost({ text, photos }) {
-  const post = await apiPost('/posts', { text: text.trim(), photos: await uploadAll(photos) })
+export async function createPost({ text, photos, tags = [] }) {
+  const post = await apiPost('/posts', { text: text.trim(), photos: await uploadAll(photos), tags })
   withPeople((people) => ({ posts: [toPost(people, post), ...state.posts] }))
   return post
 }
 
-export async function editPost(id, { text, photos }) {
-  replacePost(await apiPatch(`/posts/${id}`, { text: text.trim(), photos: await uploadAll(photos) }))
+export async function editPost(id, { text, photos, tags }) {
+  replacePost(await apiPatch(`/posts/${id}`, { text: text.trim(), photos: await uploadAll(photos), ...(tags ? { tags } : {}) }))
+}
+
+/** Retire son identification d'une publication d'un ami. */
+export async function untagMe(postId) {
+  replacePost(await apiDelete(`/posts/${postId}/tags/me`))
 }
 
 export async function deletePost(id) {

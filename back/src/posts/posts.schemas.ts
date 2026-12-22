@@ -5,16 +5,19 @@ import { REACTION_TYPES } from '../db/schema.js';
 export const MAX_POST_LENGTH = 2000;
 export const MAX_COMMENT_LENGTH = 500;
 export const MAX_PHOTOS = 4;
+export const MAX_TAGS = 20;
 
 const postText = z.string().trim().max(MAX_POST_LENGTH, `${MAX_POST_LENGTH} caractères maximum.`);
 const photos = z.array(mediaUrl).max(MAX_PHOTOS, `${MAX_PHOTOS} photos maximum par publication.`);
+/** Friends tagged « avec … » under the post. */
+const tags = z.array(z.uuid()).max(MAX_TAGS, `${MAX_TAGS} personnes maximum.`);
 
 export const createPostSchema = z
-  .object({ text: postText.default(''), photos: photos.default([]) })
+  .object({ text: postText.default(''), photos: photos.default([]), tags: tags.default([]) })
   .refine((p) => p.text.length > 0 || p.photos.length > 0, 'Écrivez un texte ou ajoutez une photo.');
 export type CreatePost = z.infer<typeof createPostSchema>;
 
-export const updatePostSchema = z.object({ text: postText, photos }).partial();
+export const updatePostSchema = z.object({ text: postText, photos, tags }).partial();
 export type UpdatePost = z.infer<typeof updatePostSchema>;
 
 export const listPostsQuery = paginationQuery.extend({

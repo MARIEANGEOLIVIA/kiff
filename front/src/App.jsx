@@ -49,6 +49,7 @@ export default function App() {
               <Route path="/profil/:handle" element={<MemberProfile />} />
               <Route path="/messages" element={<Messages />} />
               <Route path="/messages/:userId" element={<Messages />} />
+              <Route path="/messages/groupe/:groupId" element={<Messages />} />
               {/* Ancienne adresse de premier passage : redirige vers le profil. */}
               <Route path="/onboarding" element={<Navigate to="/profil" replace />} />
             </Route>

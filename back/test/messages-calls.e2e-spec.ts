@@ -37,7 +37,7 @@ describe('Messages and calls (e2e)', () => {
       expect(kofiStream.events).toEqual([{ type: 'message', data: expect.objectContaining({ id: res.body.id, text: 'Salut Kofi !' }) }]);
       kofiStream.close();
 
-      expect((await ctx.http.get(`${API}/messages/unread`).set(kofi.auth).expect(200)).body).toEqual({ count: 1 });
+      expect((await ctx.http.get(`${API}/messages/unread`).set(kofi.auth).expect(200)).body).toEqual({ count: 1, groups: 0 });
       const list = await ctx.http.get(`${API}/messages`).set(kofi.auth).expect(200);
       expect(list.body).toHaveLength(1);
       expect(list.body[0]).toMatchObject({ person: { id: awa.id }, unread: 1, online: false, last: { text: 'Salut Kofi !' } });
@@ -56,7 +56,7 @@ describe('Messages and calls (e2e)', () => {
       expect((await ctx.http.put(`${API}/messages/${awa.id}/read`).set(kofi.auth).expect(200)).body).toEqual({ read: 1 });
       expect(awaStream.events).toEqual([{ type: 'read', data: expect.objectContaining({ by: kofi.id }) }]);
       awaStream.close();
-      expect((await ctx.http.get(`${API}/messages/unread`).set(kofi.auth).expect(200)).body).toEqual({ count: 0 });
+      expect((await ctx.http.get(`${API}/messages/unread`).set(kofi.auth).expect(200)).body).toEqual({ count: 0, groups: 0 });
     });
 
     it('refuses empty messages, outside URLs, non-friends and anonymous calls', async () => {
@@ -96,6 +96,41 @@ describe('Messages and calls (e2e)', () => {
       await ctx.http.delete(`${API}/stickers/${created.body.id}`).set(awa.auth).expect(204);
       expect((await ctx.http.get(`${API}/stickers`).set(awa.auth).expect(200)).body).toEqual([]);
       await ctx.http.delete(`${API}/stickers/${kept.body.id}`).set(awa.auth).expect(404);
+    });
+
+    it('replies to a particular message, edits and deletes (for everyone or for me), live on both sides', async () => {
+      const kofiStream = listen(kofi);
+      const send = (from: TestUser, to: TestUser, body: object) => ctx.http.post(`${API}/messages/${to.id}`).set(from.auth).send(body);
+      const first = (await send(kofi, awa, { text: 'On se voit samedi ?' }).expect(201)).body;
+      const reply = (await send(awa, kofi, { text: 'Oui !', replyToId: first.id }).expect(201)).body;
+      expect(reply.replyTo).toMatchObject({ id: first.id, from: kofi.id, text: 'On se voit samedi ?', deleted: false });
+      // A message of another conversation cannot be replied to.
+      await send(awa, kofi, { text: 'x', replyToId: randomUUID() }).expect(404);
+
+      // Edit: own messages only, live for the friend.
+      const edited = (await ctx.http.patch(`${API}/messages/item/${reply.id}`).set(awa.auth).send({ text: 'Oui, à 15 h !' }).expect(200)).body;
+      expect(edited).toMatchObject({ text: 'Oui, à 15 h !', replyTo: { id: first.id } });
+      expect(edited.editedAt).toBeTruthy();
+      expect(kofiStream.events.at(-1)).toMatchObject({ type: 'message_update', data: { id: reply.id, text: 'Oui, à 15 h !' } });
+      await ctx.http.patch(`${API}/messages/item/${first.id}`).set(awa.auth).send({ text: 'Pirate' }).expect(403);
+      await ctx.http.patch(`${API}/messages/item/${reply.id}`).set(awa.auth).send({ text: '  ' }).expect(400);
+
+      // Delete for everyone: « Message supprimé » stays, the reply preview says so.
+      await ctx.http.delete(`${API}/messages/item/${first.id}`).query({ scope: 'all' }).set(awa.auth).expect(403);
+      const gone = (await ctx.http.delete(`${API}/messages/item/${first.id}`).query({ scope: 'all' }).set(kofi.auth).expect(200)).body;
+      expect(gone).toMatchObject({ id: first.id, deleted: true, text: '' });
+      const thread = (await ctx.http.get(`${API}/messages/${kofi.id}`).set(awa.auth).expect(200)).body.items;
+      expect(thread.find((m: { id: string }) => m.id === reply.id).replyTo).toMatchObject({ deleted: true, text: '' });
+      await send(awa, kofi, { text: 'x', replyToId: first.id }).expect(400);
+
+      // Delete for me: gone on my side only.
+      await ctx.http.delete(`${API}/messages/item/${reply.id}`).set(kofi.auth).expect(200);
+      const kofiThread = (await ctx.http.get(`${API}/messages/${awa.id}`).set(kofi.auth).expect(200)).body.items;
+      expect(kofiThread.some((m: { id: string }) => m.id === reply.id)).toBe(false);
+      const awaThread = (await ctx.http.get(`${API}/messages/${kofi.id}`).set(awa.auth).expect(200)).body.items;
+      expect(awaThread.some((m: { id: string }) => m.id === reply.id)).toBe(true);
+      await ctx.http.delete(`${API}/messages/item/${reply.id}`).set(stranger.auth).expect(404);
+      kofiStream.close();
     });
 
     it('hides the conversation once a member is blocked', async () => {

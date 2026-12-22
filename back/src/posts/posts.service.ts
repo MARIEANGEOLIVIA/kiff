@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, inArray, lt, notInArray, or, type SQL } from
 import { type Person, peopleById, personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
-import { comments, postReactions, posts, type ReactionType, savedPosts, users } from '../db/schema.js';
+import { comments, postReactions, posts, postTags, type ReactionType, savedPosts, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
 import { RelationsService } from '../social/relations.service.js';
 import type { CreatePost, ListPostsQuery, UpdatePost } from './posts.schemas.js';
@@ -54,7 +54,9 @@ export class PostsService {
   }
 
   async create(authorId: string, input: CreatePost) {
+    const tags = await this.checkTags(authorId, input.tags);
     const [post] = await this.db.insert(posts).values({ authorId, text: input.text, photos: input.photos }).returning();
+    if (tags.length) await this.db.insert(postTags).values(tags.map((userId) => ({ postId: post!.id, userId })));
     const [item] = await this.hydrate(authorId, [post!]);
     return item;
   }
@@ -65,6 +67,7 @@ export class PostsService {
     const photos = input.photos ?? before.photos;
     if (!text && photos.length === 0) throw new BadRequestException('Écrivez un texte ou ajoutez une photo.');
     const [post] = await this.db.update(posts).set({ text, photos, editedAt: new Date() }).where(eq(posts.id, id)).returning();
+    if (input.tags) await this.replaceTags(userId, id, input.tags);
     await this.mediaService.release(userId, before.photos.filter((p) => !photos.includes(p)));
     const [item] = await this.hydrate(userId, [post!]);
     return item;
@@ -74,6 +77,33 @@ export class PostsService {
     const post = await this.ownPost(userId, id);
     await this.db.delete(posts).where(eq(posts.id, id));
     await this.mediaService.release(userId, post.photos);
+  }
+
+  /** A tagged member takes their name off the post. */
+  async untagMe(userId: string, postId: string) {
+    await this.visiblePost(userId, postId);
+    await this.db.delete(postTags).where(and(eq(postTags.postId, postId), eq(postTags.userId, userId)));
+    const [item] = await this.hydrate(userId, [await this.visiblePost(userId, postId)]);
+    return item;
+  }
+
+  /** Only the author's friends can be tagged (no duplicates, not the author). */
+  private async checkTags(authorId: string, ids: string[]) {
+    const wanted = [...new Set(ids)].filter((id) => id !== authorId);
+    if (!wanted.length) return [];
+    const friends = new Set(await this.relations.friendIds(authorId));
+    if (wanted.some((id) => !friends.has(id))) throw new BadRequestException('Vous pouvez seulement identifier vos amis.');
+    return wanted;
+  }
+
+  /** New tag list: people already tagged keep their tag date (no second notification). */
+  private async replaceTags(authorId: string, postId: string, ids: string[]) {
+    const next = await this.checkTags(authorId, ids);
+    const current = (await this.db.select({ userId: postTags.userId }).from(postTags).where(eq(postTags.postId, postId))).map((t) => t.userId);
+    const removed = current.filter((id) => !next.includes(id));
+    const added = next.filter((id) => !current.includes(id));
+    if (removed.length) await this.db.delete(postTags).where(and(eq(postTags.postId, postId), inArray(postTags.userId, removed)));
+    if (added.length) await this.db.insert(postTags).values(added.map((userId) => ({ postId, userId })));
   }
 
   /** Sets (or changes) the viewer's reaction. */
@@ -203,7 +233,7 @@ export class PostsService {
     if (!rows.length) return [];
     const ids = rows.map((p) => p.id);
     const authorIds = [...new Set(rows.map((p) => p.authorId))];
-    const [authors, counts, mine, saved, commentMap] = await Promise.all([
+    const [authors, counts, mine, saved, commentMap, tagRows] = await Promise.all([
       this.db.select(personColumns).from(users).where(inArray(users.id, authorIds)),
       this.db
         .select({ postId: postReactions.postId, type: postReactions.type, n: count() })
@@ -219,7 +249,14 @@ export class PostsService {
         .from(savedPosts)
         .where(and(inArray(savedPosts.postId, ids), eq(savedPosts.userId, viewerId))),
       this.commentsFor(viewerId, ids, hidden),
+      this.db
+        .select({ postId: postTags.postId, person: personColumns })
+        .from(postTags)
+        .innerJoin(users, eq(users.id, postTags.userId))
+        .where(inArray(postTags.postId, ids))
+        .orderBy(asc(postTags.createdAt)),
     ]);
+    const hiddenSet = new Set(hidden ?? (await this.relations.hiddenIds(viewerId)));
     const authorById = new Map(authors.map((a) => [a.id, toPerson(a)]));
     const savedSet = new Set(saved.map((s) => s.postId));
     const myReaction = new Map(mine.map((m) => [m.postId, m.type]));
@@ -234,6 +271,8 @@ export class PostsService {
       myReaction: myReaction.get(p.id) ?? null,
       saved: savedSet.has(p.id),
       comments: commentMap.get(p.id) ?? [],
+      // « Avec … » : the tagged friends (members the viewer blocked are left out).
+      tags: tagRows.filter((t) => t.postId === p.id && !hiddenSet.has(t.person.id)).map((t) => toPerson(t.person)),
     }));
   }
 }

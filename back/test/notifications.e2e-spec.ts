@@ -105,4 +105,19 @@ describe('Notifications (e2e)', () => {
     const thread = (await ctx.http.get(`${API}/posts/${post.body.id}/comments`).set(awa.auth).expect(200)).body;
     expect(thread.find((c: { id: string }) => c.id === reply.body.id).replyTo).toEqual({ id: null, author: expect.objectContaining({ id: kofi.id }) });
   });
+
+  it('tags friends under a post (« avec … »), notifies them, lets them remove their tag', async () => {
+    // Awa and Kofi are friends (first test); Ines is not Awa's friend.
+    await ctx.http.post(`${API}/posts`).set(awa.auth).send({ text: 'Sortie', tags: [ines.id] }).expect(400);
+    const post = (await ctx.http.post(`${API}/posts`).set(awa.auth).send({ text: 'Sortie au parc', tags: [kofi.id, kofi.id, awa.id] }).expect(201)).body;
+    expect(post.tags.map((t: { id: string }) => t.id)).toEqual([kofi.id]);
+    expect((await list(kofi)).items[0]).toMatchObject({ type: 'post_tag', actor: { id: awa.id }, targetId: post.id });
+
+    const untagged = (await ctx.http.delete(`${API}/posts/${post.id}/tags/me`).set(kofi.auth).expect(200)).body;
+    expect(untagged.tags).toEqual([]);
+    expect((await list(kofi)).items.some((n: { type: string }) => n.type === 'post_tag')).toBe(false);
+
+    const edited = (await ctx.http.patch(`${API}/posts/${post.id}`).set(awa.auth).send({ tags: [kofi.id] }).expect(200)).body;
+    expect(edited.tags).toMatchObject([{ id: kofi.id }]);
+  });
 });

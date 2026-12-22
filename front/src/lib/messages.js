@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { apiGet, apiPost, apiPut } from './api'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from './api'
 import { onRealtime } from './realtime'
 import { DEFAULT_AVATAR, ME_KEY } from './store'
 
@@ -35,7 +35,12 @@ export function useMessages(selector) {
 }
 
 const toPerson = (p) => (p ? { ...p, photo: p.photo || DEFAULT_AVATAR } : p)
-const toMessage = (m) => ({ ...m, createdAt: new Date(m.createdAt).getTime(), readAt: m.readAt ? new Date(m.readAt).getTime() : null })
+const toMessage = (m) => ({
+  ...m,
+  createdAt: new Date(m.createdAt).getTime(),
+  readAt: m.readAt ? new Date(m.readAt).getTime() : null,
+  editedAt: m.editedAt ? new Date(m.editedAt).getTime() : null,
+})
 const otherOf = (m) => (m.from === ME_KEY ? m.to : m.from)
 const totalUnread = (conversations) => conversations.reduce((n, c) => n + c.unread, 0)
 
@@ -81,9 +86,10 @@ function mergeItems(a, b) {
   return [...byId.values()].sort((x, y) => x.createdAt - y.createdAt)
 }
 
-export async function sendMessage(userId, { text = '', photo = null, audio = null, audioSeconds = null, sticker = null, customStickerId = null }) {
+/** `replyToId` : message de la conversation auquel on répond. */
+export async function sendMessage(userId, { text = '', photo = null, audio = null, audioSeconds = null, sticker = null, customStickerId = null, replyToId = null }) {
   const body = customStickerId ? { customStickerId } : sticker ? { sticker } : { text, photo, audio, audioSeconds }
-  const message = await apiPost(`/messages/${userId}`, body)
+  const message = await apiPost(`/messages/${userId}`, { ...body, replyToId })
   receive(message)
   return message
 }
@@ -93,6 +99,51 @@ export async function replyToStory(storyId, { text, reaction }) {
   const message = await apiPost(`/stories/${storyId}/reply`, reaction ? { reaction } : { text })
   receive(message)
   return message
+}
+
+/** Modifie le texte d'un de ses messages. */
+export async function editMessage(id, text) {
+  applyUpdate(await apiPatch(`/messages/item/${id}`, { text }))
+}
+
+/** scope 'all' : « Supprimer pour tout le monde » (ses messages) ; 'me' : « Supprimer pour moi ». */
+export async function deleteMessage(id, scope) {
+  if (scope === 'all') return applyUpdate(await apiDelete(`/messages/item/${id}?scope=all`))
+  const m = Object.values(state.threads)
+    .flatMap((t) => t.items)
+    .find((x) => x.id === id)
+  await apiDelete(`/messages/item/${id}?scope=me`)
+  if (m) removeLocal(id, otherOf(m))
+}
+
+/** Message modifié ou supprimé pour tous : remplacé dans le fil, dans les réponses qui le citent et dans la liste. */
+function applyUpdate(raw) {
+  const m = toMessage(raw)
+  const other = otherOf(m)
+  set((s) => {
+    const thread = s.threads[other]
+    const items = thread?.items.map((x) => {
+      if (x.id === m.id) return m
+      if (x.replyTo?.id === m.id) {
+        const quote = m.deleted ? { ...x.replyTo, text: '', photo: null, audio: false, sticker: null, stickerUrl: null, deleted: true } : { ...x.replyTo, text: m.text.slice(0, 140) }
+        return { ...x, replyTo: quote }
+      }
+      return x
+    })
+    return {
+      threads: thread ? { ...s.threads, [other]: { ...thread, items } } : s.threads,
+      conversations: s.conversations.map((c) => (c.last?.id === m.id ? { ...c, last: m } : c)),
+    }
+  })
+}
+
+/** Message supprimé pour moi : retiré du fil ; la liste des conversations est rechargée (dernier message). */
+function removeLocal(id, other) {
+  set((s) => {
+    const thread = s.threads[other]
+    return thread ? { threads: { ...s.threads, [other]: { ...thread, items: thread.items.filter((x) => x.id !== id) } } } : {}
+  })
+  if (state.conversations.some((c) => c.last?.id === id)) loadConversations().catch(() => {})
 }
 
 export async function markRead(userId) {
@@ -138,6 +189,8 @@ function receive(raw) {
 
 // Abonnements au flux temps réel (une fois, au chargement du module).
 onRealtime('message', receive)
+onRealtime('message_update', applyUpdate)
+onRealtime('message_remove', ({ id, with: other }) => removeLocal(id, other))
 onRealtime('read', ({ by }) => {
   set((s) => {
     const thread = s.threads[by]

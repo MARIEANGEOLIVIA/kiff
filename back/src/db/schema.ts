@@ -101,6 +101,21 @@ export const posts = pgTable(
   (t) => [index('posts_created_idx').on(t.createdAt, t.id), index('posts_author_idx').on(t.authorId, t.createdAt)],
 );
 
+/** Friends tagged by the author « avec … » under a post. */
+export const postTags = pgTable(
+  'post_tags',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] }), index('post_tags_user_idx').on(t.userId)],
+);
+
 export const REACTION_TYPES = ['love', 'fire', 'haha', 'wow', 'sad', 'clap'] as const;
 export type ReactionType = (typeof REACTION_TYPES)[number];
 
@@ -390,6 +405,14 @@ export const messages = pgTable(
     // or "custom" with the image of a member's own sticker in sticker_url.
     sticker: text(),
     stickerUrl: text('sticker_url'),
+    // Reply to a particular message of the conversation.
+    replyToId: uuid('reply_to_id').references((): AnyPgColumn => messages.id, { onDelete: 'set null' }),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    // « Supprimer pour tout le monde » : the content is wiped, a « Message supprimé » line stays.
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    // « Supprimer pour moi » : hidden on that side only.
+    hiddenBySender: boolean('hidden_by_sender').notNull().default(false),
+    hiddenByRecipient: boolean('hidden_by_recipient').notNull().default(false),
     story: jsonb().$type<StoryRef>(),
     call: jsonb().$type<CallLog>(),
     createdAt: createdAt(),
@@ -431,6 +454,57 @@ export const customStickers = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('custom_stickers_owner_idx').on(t.ownerId, t.createdAt)],
+);
+
+/** Group conversations (« Créer un groupe » in Amis): a name, a photo, members chosen among friends. */
+export const groups = pgTable('groups', {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  photo: text(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+});
+
+export const groupMembers = pgTable(
+  'group_members',
+  {
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // Admins rename the group, change its photo, add and remove members.
+    role: text().$type<'admin' | 'member'>().notNull().default('member'),
+    joinedAt: createdAt(),
+    // Unread = messages after this date.
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index('group_members_user_idx').on(t.userId)],
+);
+
+export const groupMessages = pgTable(
+  'group_messages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    // Null for system lines (« Awa a ajouté Kofi ») and once the sender's account is deleted.
+    senderId: uuid('sender_id').references(() => users.id, { onDelete: 'set null' }),
+    kind: text().$type<'text' | 'system'>().notNull().default('text'),
+    text: text().notNull().default(''),
+    photo: text(),
+    audio: text(),
+    audioSeconds: integer('audio_seconds'),
+    sticker: text(),
+    stickerUrl: text('sticker_url'),
+    replyToId: uuid('reply_to_id').references((): AnyPgColumn => groupMessages.id, { onDelete: 'set null' }),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('group_messages_group_idx').on(t.groupId, t.createdAt)],
 );
 
 export type UserRow = typeof users.$inferSelect;

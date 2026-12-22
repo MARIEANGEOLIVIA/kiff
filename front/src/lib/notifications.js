@@ -93,6 +93,8 @@ export function describe(n) {
       return { text: `${who} a réagi ${REACTIONS[n.extra] ?? ''} à votre publication`, to: `/home?vue=mes-publications&post=${n.targetId}` }
     case 'post_comment':
       return { text: `${who} a commenté : « ${n.extra} »`, to: `/home?vue=mes-publications&post=${n.targetId}&commentaires=1` }
+    case 'post_tag':
+      return { text: `${who} vous a identifié·e dans une publication`, to: `/home?post=${n.targetId}` }
     case 'comment_reply':
       return { text: `${who} a répondu à votre commentaire : « ${n.extra} »`, to: `/home?post=${n.targetId}&commentaires=1` }
     case 'loop_comment_reply':

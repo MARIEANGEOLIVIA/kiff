@@ -16,6 +16,7 @@ export type NotificationType =
   | 'loop_like'
   | 'loop_comment'
   | 'comment_reply'
+  | 'post_tag'
   | 'loop_comment_reply'
   | 'event_rsvp';
 
@@ -60,6 +61,10 @@ export class NotificationsService {
           select 'post_comment', c.author_id, p.id::text, left(c.text, 120), c.created_at
             from comments c join posts p on p.id = c.post_id
             where p.author_id = ${userId} and c.author_id <> ${userId} and c.reply_to_author_id is distinct from ${userId}
+          union all
+          -- A friend tagged me « avec … » under their post.
+          select 'post_tag', p.author_id, p.id::text, null, pt.created_at
+            from post_tags pt join posts p on p.id = pt.post_id where pt.user_id = ${userId} and p.author_id <> ${userId}
           union all
           -- Someone answered one of my comments (on any post): « a répondu à votre commentaire ».
           select 'comment_reply', c.author_id, c.post_id::text, left(c.text, 120), c.created_at

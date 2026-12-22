@@ -55,6 +55,12 @@ export class PostsController {
     return this.postsService.unreact(userId, id);
   }
 
+  /** A tagged member removes their tag. */
+  @Delete(':id/tags/me')
+  untagMe(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    return this.postsService.untagMe(userId, id);
+  }
+
   @Put(':id/save')
   @HttpCode(204)
   async save(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Send, SmilePlus, Trash2, UserX } from 'lucide-react'
+import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Send, SmilePlus, Trash2, UserMinus, UserX } from 'lucide-react'
 import Avatar from '../ui/Avatar'
 import ProfileLink from '../ui/ProfileLink'
 import Menu from '../ui/Menu'
@@ -8,7 +8,8 @@ import ConfirmDialog from '../ui/ConfirmDialog'
 import Lightbox from '../ui/Lightbox'
 import Composer from './Composer'
 import Comments from './Comments'
-import { ME_KEY, REACTIONS, deletePost, person, react, toggleSave } from '../../lib/store'
+import { TaggedLine } from './PostTags'
+import { ME_KEY, REACTIONS, deletePost, person, react, toggleSave, untagMe } from '../../lib/store'
 import { formatCount, timeAgo } from '../../lib/format'
 import { useReport } from '../../lib/reportContext'
 import { toast } from '../../lib/toast'
@@ -193,6 +194,11 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
     : [
         { label: post.saved ? 'Retirer des enregistrements' : 'Enregistrer', icon: Bookmark, onSelect: save },
         { label: 'Copier le lien', icon: Link2, onSelect: copyLink },
+        post.tags?.includes(ME_KEY) && {
+          label: 'Retirer mon identification',
+          icon: UserMinus,
+          onSelect: () => untagMe(post.id).then(() => toast('Identification retirée'), (err) => toast(err.message, { tone: 'error' })),
+        },
         {
           label: 'Signaler la publication',
           icon: Flag,
@@ -205,7 +211,7 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
           danger: true,
           onSelect: () => reportContent({ type: 'USER', id: author.handle, handle: author.handle, label: `le compte @${author.handle}` }),
         },
-      ]
+      ].filter(Boolean)
 
   return (
     <motion.article
@@ -233,6 +239,7 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
 
       {post.text && <p className="mt-3 whitespace-pre-line break-words text-[15px] text-fg">{post.text}</p>}
       <Photos post={post} />
+      <TaggedLine tags={post.tags} />
 
       {(total > 0 || post.comments.length > 0) && (
         <div className="mt-3 flex items-center justify-between px-1 text-sm text-muted">

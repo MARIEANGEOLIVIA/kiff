@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Flag, MapPin, MessageCircle, MoreHorizontal, Phone, Search, UserMinus, UserPlus, Video, X } from 'lucide-react'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
 import Avatar, { AvatarStack } from '../components/ui/Avatar'
 import ProfileLink from '../components/ui/ProfileLink'
 import Menu from '../components/ui/Menu'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import GroupsTab from '../components/friends/GroupsTab'
 import {
   acceptRequest, cancelRequest, declineRequest, person, removeFriend, sendRequest, suggestionsFrom, useDemo,
 } from '../lib/store'
@@ -66,7 +67,8 @@ export default function Friends() {
   const friends = useDemo((s) => s.friends)
   const requests = useDemo((s) => s.requests)
   const sent = useDemo((s) => s.sentRequests)
-  const [tab, setTab] = useState(requests.length ? 'requests' : 'friends')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get('onglet') === 'groupes' ? 'groups' : requests.length ? 'requests' : 'friends')
   const [query, setQuery] = useState('')
   const [toRemove, setToRemove] = useState(null)
 
@@ -95,6 +97,7 @@ export default function Friends() {
           { id: 'friends', label: 'Mes amis', count: friends.length },
           { id: 'requests', label: 'Demandes', count: requests.length },
           { id: 'suggestions', label: 'Suggestions', count: suggestions.length },
+          { id: 'groups', label: 'Créer un groupe' },
         ]}
       />
 
@@ -264,6 +267,8 @@ export default function Friends() {
           )}
         </>
       )}
+
+      {tab === 'groups' && <GroupsTab />}
 
       <ConfirmDialog
         open={toRemove !== null}

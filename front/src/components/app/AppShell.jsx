@@ -8,6 +8,7 @@ import {
 import { PageLoader } from '../ui/KiffLoader'
 import CallProvider from '../calls/CallProvider'
 import { refreshUnread, resetMessages, useMessages } from '../../lib/messages'
+import { resetGroups } from '../../lib/groups'
 import { startRealtime, stopRealtime } from '../../lib/realtime'
 import { startNotifications, stopNotifications } from '../../lib/notifications'
 import { logout as apiLogout } from '../../lib/auth'
@@ -234,6 +235,7 @@ export default function AppShell() {
     stopRealtime()
     stopNotifications()
     resetMessages()
+    resetGroups()
     await apiLogout()
     navigate('/', { replace: true })
   }

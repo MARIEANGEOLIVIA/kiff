@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { ImagePlus, SlidersHorizontal, X } from 'lucide-react'
+import { ImagePlus, SlidersHorizontal, UserPlus, X } from 'lucide-react'
+import { TagChips, TagPicker } from './PostTags'
 import MediaEditor from '../ui/MediaEditor'
 import KiffLoader from '../ui/KiffLoader'
 import Modal from '../ui/Modal'
@@ -18,6 +19,8 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
   const [editing, setEditing] = useState(null) // { index, file } : photo ouverte dans l'éditeur
   const [opening, setOpening] = useState(null) // index de la photo en cours de chargement pour l'éditeur
   const cancelEdit = useCallback(() => setEditing(null), [])
+  const [tags, setTags] = useState(post?.tags ?? []) // amis identifiés
+  const [tagging, setTagging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef(null)
@@ -70,10 +73,10 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
     setBusy(true)
     try {
       if (post) {
-        await editPost(post.id, { text, photos: photos.map((p) => p.src) })
+        await editPost(post.id, { text, photos: photos.map((p) => p.src), tags })
         toast('Publication modifiée')
       } else {
-        await createPost({ text, photos: photos.map((p) => p.src) })
+        await createPost({ text, photos: photos.map((p) => p.src), tags })
         toast('Publication partagée 🎉')
       }
       onDone()
@@ -147,6 +150,9 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
         }}
       />
 
+      <TagChips value={tags} onChange={setTags} />
+      {tagging && <TagPicker value={tags} onChange={setTags} onClose={() => setTagging(false)} />}
+
       <AnimatePresence>
         {editing && <MediaEditor file={editing.file} title={`Modifier la photo ${editing.index + 1}`} onDone={edited} onCancel={cancelEdit} />}
       </AnimatePresence>
@@ -162,6 +168,15 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
         >
           {busy ? <KiffLoader size={18} /> : <ImagePlus size={18} />}
           Photo
+        </button>
+        <button
+          type="button"
+          onClick={() => setTagging((v) => !v)}
+          aria-pressed={tagging}
+          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-primary transition hover:bg-surface ${tagging ? 'bg-surface' : ''}`}
+        >
+          <UserPlus size={18} />
+          Identifier
         </button>
         <span className={`ml-auto text-xs ${tooLong ? 'text-red-500' : 'text-muted'}`}>
           {text.length}/{MAX_POST_LENGTH}
