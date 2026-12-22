@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Music2, Pencil, Plus, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
+  Bookmark, Download, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
 } from 'lucide-react'
 import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
@@ -268,19 +268,20 @@ function LoopComments({ loop }) {
   )
 }
 
-function LoopMedia({ loop, active, muted }) {
+function LoopMedia({ loop, active, paused, muted }) {
   const videoUrl = loop.kind === 'video' ? loop.src : null
   const video = useRef(null)
 
   useEffect(() => {
     const v = video.current
     if (!v) return
-    if (active) {
-      v.play().catch(() => {})
-      markLoopViewed(loop.id)
-    }
+    if (active && !paused) v.play().catch(() => {})
     else v.pause()
-  }, [active, videoUrl, loop.id])
+  }, [active, paused, videoUrl])
+
+  useEffect(() => {
+    if (active) markLoopViewed(loop.id)
+  }, [active, loop.id])
 
   if (loop.kind === 'video') {
     return videoUrl ? (
@@ -296,7 +297,7 @@ function LoopMedia({ loop, active, muted }) {
     <motion.img
       src={loop.src}
       alt=""
-      animate={active ? { scale: [1, 1.12] } : { scale: 1 }}
+      animate={active && !paused ? { scale: [1, 1.12] } : { scale: 1 }}
       transition={active ? { duration: 8, ease: 'linear', repeat: Infinity, repeatType: 'reverse' } : { duration: 0.3 }}
       className="absolute inset-0 h-full w-full object-cover"
     />
@@ -308,6 +309,8 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
   const root = useRef(null)
   const [active, setActive] = useState(false)
   const [burst, setBurst] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const tapTimer = useRef(null)
   const author = person(loop.author)
   const mine = loop.author === ME_KEY
 
@@ -316,6 +319,42 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
     io.observe(root.current)
     return () => io.disconnect()
   }, [])
+
+  // Loop qui sort de l'écran : la pause est oubliée, il repart au retour.
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (!active) setPaused(false)
+  }
+  useEffect(() => () => clearTimeout(tapTimer.current), [])
+
+  // Un toucher = pause / lecture ; deux touchers rapprochés = j'aime (le premier est annulé).
+  const onTap = (e) => {
+    if (e.target.closest('button, a, [role="menu"]')) return
+    clearTimeout(tapTimer.current)
+    if (e.detail > 1) return
+    tapTimer.current = setTimeout(() => setPaused((p) => !p), 250)
+  }
+
+  const download = async () => {
+    const ext = loop.kind === 'video' ? 'mp4' : 'jpg'
+    const name = `kiff-loop-${author.handle ?? 'kiff'}-${loop.id.slice(0, 8)}.${ext}`
+    toast('Téléchargement…')
+    try {
+      const res = await fetch(loop.src, { mode: 'cors' })
+      if (!res.ok) throw new Error(String(res.status))
+      const url = URL.createObjectURL(await res.blob())
+      const a = Object.assign(document.createElement('a'), { href: url, download: name })
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch {
+      // Repli : Cloudinary envoie le fichier en pièce jointe (fl_attachment) ; sinon, ouverture dans un onglet.
+      const attach = loop.src.includes('/upload/') ? loop.src.replace('/upload/', '/upload/fl_attachment/') : loop.src
+      window.open(attach, '_blank', 'noopener')
+    }
+  }
 
   const like = () => toggleLoopLike(loop.id)
   const copy = async () => {
@@ -330,10 +369,12 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
   const items = mine
     ? [
         { label: 'Modifier la légende', icon: Pencil, onSelect: onEdit },
+        { label: loop.kind === 'video' ? 'Télécharger la vidéo' : 'Télécharger l’image', icon: Download, onSelect: download },
         { label: 'Copier le lien', icon: Link2, onSelect: copy },
         { label: 'Supprimer', icon: Trash2, danger: true, onSelect: onDelete },
       ]
     : [
+        { label: loop.kind === 'video' ? 'Télécharger la vidéo' : 'Télécharger l’image', icon: Download, onSelect: download },
         { label: 'Copier le lien', icon: Link2, onSelect: copy },
         {
           label: 'Signaler ce loop',
@@ -343,18 +384,38 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
         },
       ]
 
-  const side = 'flex flex-col items-center gap-1 text-xs font-semibold text-white drop-shadow'
+  const side = 'flex flex-col items-center gap-0.5 text-[11px] font-semibold leading-tight text-white drop-shadow'
 
   return (
     <section ref={root} id={`loop-${loop.id}`} className="flex h-[var(--loop-h)] snap-start snap-always items-center justify-center py-2">
       <div
         className="relative h-full max-h-[820px] w-full max-w-[min(100%,calc(var(--loop-h)*0.5625))] overflow-hidden rounded-[1.75rem] bg-black shadow-2xl shadow-black/30"
-        onDoubleClick={() => {
+        onClick={onTap}
+        onDoubleClick={(e) => {
+          if (e.target.closest('button, a, [role="menu"]')) return
+          clearTimeout(tapTimer.current)
           if (!loop.liked) like()
           setBurst((b) => b + 1)
         }}
       >
-        <LoopMedia loop={loop} active={active} muted={muted} />
+        <LoopMedia loop={loop} active={active} paused={paused} muted={muted} />
+
+        {/* En pause : gros bouton lecture au centre. */}
+        <AnimatePresence>
+          {paused && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.2 }}
+              onClick={() => setPaused(false)}
+              aria-label="Reprendre la lecture"
+              className="absolute left-1/2 top-1/2 z-10 grid h-20 w-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white backdrop-blur"
+            >
+              <Play size={38} className="translate-x-0.5 fill-white" />
+            </motion.button>
+          )}
+        </AnimatePresence>
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75" />
 
         {/* Cœur au double-clic */}
@@ -372,32 +433,42 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
           )}
         </AnimatePresence>
 
-        {/* Son en haut à gauche : la colonne d'actions (à droite) monte jusqu'en haut sur les petits écrans. */}
+        {/* Son et pause en haut à gauche : la colonne d'actions (à droite) monte jusqu'en haut sur les petits écrans. */}
         {loop.kind === 'video' && (
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className="absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55"
-          >
-            {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-          </button>
+          <div className="absolute left-3 top-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPaused((p) => !p)}
+              aria-label={paused ? 'Lecture' : 'Pause'}
+              className="grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55"
+            >
+              {paused ? <Play size={18} className="translate-x-px" /> : <Pause size={18} />}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Activer le son' : 'Couper le son'}
+              className="grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55"
+            >
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+          </div>
         )}
 
         {/* Actions */}
-        <div className="absolute bottom-24 right-3 flex flex-col items-center gap-3 [@media(min-height:760px)]:gap-5">
+        <div className="absolute bottom-24 right-2.5 flex flex-col items-center gap-2 [@media(min-height:760px)]:gap-3">
           <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
-            <Avatar person={author} size="h-11 w-11" className="rounded-full ring-2 ring-white" />
+            <Avatar person={author} size="h-10 w-10" className="mb-1 rounded-full ring-2 ring-white" />
           </ProfileLink>
           <motion.button type="button" whileTap={{ scale: 0.8 }} onClick={like} aria-pressed={loop.liked} aria-label={loop.liked ? 'Je n’aime plus' : 'J’aime'} className={side}>
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-black/30 backdrop-blur">
-              <Heart size={24} className={loop.liked ? 'fill-red-500 text-red-500' : ''} />
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-black/30 backdrop-blur">
+              <Heart size={22} className={loop.liked ? 'fill-red-500 text-red-500' : ''} />
             </span>
             {formatCount(loop.likes)}
           </motion.button>
           <motion.button type="button" whileTap={{ scale: 0.8 }} onClick={onComments} aria-label={`Messages (${loop.comments ?? 0})`} className={side}>
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-black/30 backdrop-blur">
-              <MessageCircle size={23} />
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-black/30 backdrop-blur">
+              <MessageCircle size={21} />
             </span>
             {formatCount(loop.comments ?? 0)}
           </motion.button>
@@ -412,13 +483,13 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
             aria-label={loop.saved ? 'Retirer des enregistrements' : 'Enregistrer'}
             className={side}
           >
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-black/30 backdrop-blur">
-              <Bookmark size={22} className={loop.saved ? 'fill-white' : ''} />
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-black/30 backdrop-blur">
+              <Bookmark size={20} className={loop.saved ? 'fill-white' : ''} />
             </span>
             {loop.saved ? 'Enregistré' : 'Garder'}
           </motion.button>
           <div className="rounded-full bg-black/30 backdrop-blur">
-            <Menu label={`Options du loop de ${author.first}`} icon={MoreHorizontal} direction="up" buttonClassName="h-11 w-11 text-white! hover:bg-white/10!" items={items} />
+            <Menu label={`Options du loop de ${author.first}`} icon={MoreHorizontal} direction="up" buttonClassName="h-10 w-10 text-white! hover:bg-white/10!" items={items} />
           </div>
         </div>
 

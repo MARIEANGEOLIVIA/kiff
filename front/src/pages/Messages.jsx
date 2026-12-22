@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, Check, CircleCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Video, X,
+  ArrowLeft, Check, CheckCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Video, X,
 } from 'lucide-react'
 import PageHeader, { Empty } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
@@ -143,15 +143,9 @@ function ConversationList() {
 
 /* ---------- Fil de discussion ---------- */
 
-/** Accusé de lecture : une coche = envoyé, deux coches cerclées en couleur = lu. */
+/** Accusé de lecture : une coche = envoyé, double coche en couleur = lu. */
 function Receipt({ read }) {
-  if (!read) return <Check size={13} aria-label="Envoyé" />
-  return (
-    <span className="inline-flex text-primary" role="img" aria-label="Lu">
-      <CircleCheck size={13} strokeWidth={2.5} />
-      <CircleCheck size={13} strokeWidth={2.5} className="-ml-1.5" />
-    </span>
-  )
+  return read ? <CheckCheck size={15} strokeWidth={2.5} className="text-primary" aria-label="Lu" /> : <Check size={15} aria-label="Envoyé" />
 }
 
 function Bubble({ m, mine, onPhoto }) {
@@ -202,6 +196,15 @@ function Thread({ userId }) {
   const fileRef = useRef(null)
   const stickToBottom = useRef(true)
   // 3 minutes atteintes : la note part toute seule.
+  // Mobile : la page derrière le fil plein écran ne défile pas.
+  useEffect(() => {
+    if (window.matchMedia('(min-width: 1024px)').matches) return undefined
+    const before = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = before
+    }
+  }, [])
   const voice = useVoiceRecorder({ onLimit: () => sendVoice() })
 
   useEffect(() => {
@@ -294,8 +297,10 @@ function Thread({ userId }) {
   const canMessage = thread?.canMessage !== false
 
   return (
-    <div className="flex h-[calc(100svh-9.5rem)] flex-col overflow-hidden rounded-[1.5rem] border border-line bg-surface lg:h-[calc(100svh-7rem)]">
-      <header className="flex items-center gap-3 border-b border-line px-3 py-2.5">
+    // Mobile : plein écran comme WhatsApp / Messenger (par-dessus l'en-tête et la barre du bas).
+    // Ordinateur : carte dans la colonne centrale.
+    <div className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col bg-bg lg:static lg:z-auto lg:h-[calc(100svh-7rem)] lg:overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-line lg:bg-surface">
+      <header className="app-bar flex items-center gap-2 border-b px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:gap-3 lg:px-3 lg:py-2.5">
         <button type="button" onClick={() => navigate('/messages')} aria-label="Retour aux conversations" className="grid h-10 w-10 place-items-center rounded-full hover:bg-surface-strong">
           <ArrowLeft size={20} />
         </button>
@@ -381,7 +386,7 @@ function Thread({ userId }) {
       </div>
 
       {canMessage ? (
-        <form onSubmit={send} className="border-t border-line p-2.5">
+        <form onSubmit={send} className="border-t border-line p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:p-2.5">
           {photo && (
             <div className="relative mb-2 inline-block">
               <img src={photo} alt="Photo à envoyer" className="h-20 rounded-xl object-cover" />
@@ -409,7 +414,7 @@ function Thread({ userId }) {
                 if (e.key === 'Enter' && !e.shiftKey) send(e)
               }}
               placeholder="Écrire un message…"
-              className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-bg px-4 py-2.5 text-[15px] text-fg outline-none focus:border-primary"
+              className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-line bg-bg px-4 py-2.5 text-[15px] text-fg outline-none focus:border-primary"
             />
             {/* Rien à envoyer : le bouton devient le micro (note vocale). */}
             {!text.trim() && !photo && !sending && canRecordVoice() ? (

@@ -6,17 +6,20 @@ import { MAX_VOICE_SECONDS, clock } from '../../lib/voice'
 /** Barre affichée pendant l'enregistrement, à la place de la zone de saisie. */
 export function RecordingBar({ seconds, sending, onCancel, onSend }) {
   return (
-    <div className="flex items-center gap-2">
+    // min-w-0 + w-full : le texte du milieu rétrécit, les boutons (surtout Envoyer) restent toujours visibles.
+    <div className="flex w-full min-w-0 items-center gap-2">
       <button type="button" onClick={onCancel} disabled={sending} aria-label="Supprimer la note vocale" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-500 hover:bg-red-500/10 disabled:opacity-40">
         <Trash2 size={20} />
       </button>
-      <div className="flex min-h-11 flex-1 items-center gap-2 rounded-2xl border border-line bg-bg px-4 text-[15px]" role="status" aria-live="polite">
-        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-        <span className="font-medium tabular-nums text-fg">{clock(seconds)}</span>
-        <span className="truncate text-sm text-muted">{sending ? 'Envoi…' : `Enregistrement · ${clock(MAX_VOICE_SECONDS)} max`}</span>
+      <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-2xl border border-line bg-bg px-3 text-[15px]" role="status" aria-live="polite">
+        <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+        <span className="shrink-0 font-medium tabular-nums text-fg">{clock(seconds)}</span>
+        <span className="min-w-0 truncate text-sm text-muted">
+          {sending ? 'Envoi…' : <>Enregistrement<span className="hidden sm:inline"> · {clock(MAX_VOICE_SECONDS)} max</span></>}
+        </span>
       </div>
-      <button type="button" onClick={onSend} disabled={sending} aria-label="Envoyer la note vocale" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40">
-        {sending ? <KiffLoader size={18} /> : <Send size={18} />}
+      <button type="button" onClick={onSend} disabled={sending} aria-label="Envoyer la note vocale" title="Envoyer" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary text-on-primary shadow-lg shadow-primary/30 disabled:opacity-60">
+        {sending ? <KiffLoader size={18} /> : <Send size={20} />}
       </button>
     </div>
   )
