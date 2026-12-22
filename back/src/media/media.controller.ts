@@ -4,7 +4,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { MAX_VIDEO_SIZE, MediaService } from './media.service.js';
 
-const uploadQuery = z.object({ kind: z.enum(['image', 'video']).optional() });
+const uploadQuery = z.object({ kind: z.enum(['image', 'video', 'audio']).optional() });
 
 @Controller('media')
 export class MediaController {

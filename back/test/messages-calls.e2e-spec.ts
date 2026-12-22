@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { RealtimeEvent } from '../src/realtime/realtime.service.js';
-import { API, befriend, createTestApp, signUp, type TestContext, type TestUser, uploadImage } from './helpers.js';
+import { API, MP4, befriend, createTestApp, signUp, type TestContext, type TestUser, uploadImage } from './helpers.js';
 
 describe('Messages and calls (e2e)', () => {
   let ctx: TestContext;
@@ -29,6 +29,7 @@ describe('Messages and calls (e2e)', () => {
   afterAll(() => ctx.close());
 
   describe('messages', () => {
+
     it('sends a message to a friend, pushes it live, and counts it as unread', async () => {
       const kofiStream = listen(kofi);
       const res = await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ text: '  Salut Kofi !  ' }).expect(201);
@@ -163,6 +164,38 @@ describe('Messages and calls (e2e)', () => {
       await signal(awa, { to: stranger.id, callId: randomUUID(), type: 'invite', media: 'audio' }).expect(403);
       expect(strangerStream.events).toEqual([]);
       strangerStream.close();
+    });
+  });
+
+  describe('voice notes', () => {
+    let lea: TestUser;
+    let sam: TestUser;
+    beforeAll(async () => {
+      lea = await signUp(ctx, 'Lea');
+      sam = await signUp(ctx, 'Sam');
+      await befriend(ctx, lea, sam);
+    });
+
+    it('sends a voice note: audio upload (WebM or MP4 from the recorder) with its length', async () => {
+      const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(64, 2)]);
+      const up = await ctx.http
+        .post(`${API}/media`)
+        .query({ kind: 'audio' })
+        .set(lea.auth)
+        .attach('file', webm, { filename: 'note.webm', contentType: 'audio/webm' })
+        .expect(201);
+      expect(up.body).toMatchObject({ kind: 'audio', mime: 'audio/webm' });
+      expect(up.body.url).toContain('/audios/');
+
+      const m4a = await ctx.http.post(`${API}/media`).query({ kind: 'audio' }).set(lea.auth).attach('file', MP4, { filename: 'note.m4a' }).expect(201);
+      expect(m4a.body).toMatchObject({ kind: 'audio', mime: 'audio/mp4' });
+
+      const res = await ctx.http.post(`${API}/messages/${sam.id}`).set(lea.auth).send({ audio: up.body.url, audioSeconds: 7 }).expect(201);
+      expect(res.body).toMatchObject({ audio: up.body.url, audioSeconds: 7, text: '' });
+      await ctx.http.post(`${API}/messages/${sam.id}`).set(lea.auth).send({ audio: up.body.url, audioSeconds: 999 }).expect(400);
+      // Audio files are only accepted as voice notes, not as photos or loops.
+      const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(64, 3)]);
+      await ctx.http.post(`${API}/media`).set(lea.auth).attach('file', mp3, { filename: 'x.mp3' }).expect(400);
     });
   });
 });

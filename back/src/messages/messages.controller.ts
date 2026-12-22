@@ -2,11 +2,13 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestj
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import { mediaUrl, paginationQuery, uuidParam } from '../common/schemas.js';
-import { MAX_MESSAGE_LENGTH, MessagesService } from './messages.service.js';
+import { MAX_MESSAGE_LENGTH, MAX_VOICE_SECONDS, MessagesService } from './messages.service.js';
 
 const sendSchema = z.object({
   text: z.string().max(MAX_MESSAGE_LENGTH, `${MAX_MESSAGE_LENGTH} caractères maximum.`).default(''),
   photo: mediaUrl.nullish(),
+  audio: mediaUrl.nullish(),
+  audioSeconds: z.number().int().min(1).max(MAX_VOICE_SECONDS).nullish(),
 });
 
 @Controller('messages')

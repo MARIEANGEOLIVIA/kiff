@@ -9,6 +9,8 @@ import { RealtimeService } from '../realtime/realtime.service.js';
 import { RelationsService } from '../social/relations.service.js';
 
 export const MAX_MESSAGE_LENGTH = 2000;
+/** Voice notes: 3 minutes at most (the front stops recording there). */
+export const MAX_VOICE_SECONDS = 180;
 
 export function toMessage(m: MessageRow) {
   return {
@@ -18,6 +20,8 @@ export function toMessage(m: MessageRow) {
     kind: m.kind,
     text: m.text,
     photo: m.photo,
+    audio: m.audio,
+    audioSeconds: m.audioSeconds,
     call: m.call,
     createdAt: m.createdAt,
     readAt: m.readAt,
@@ -107,13 +111,20 @@ export class MessagesService {
     };
   }
 
-  async send(userId: string, otherId: string, body: { text: string; photo?: string | null }) {
+  async send(userId: string, otherId: string, body: { text: string; photo?: string | null; audio?: string | null; audioSeconds?: number | null }) {
     const text = body.text.trim();
-    if (!text && !body.photo) throw new BadRequestException('Le message est vide.');
+    if (!text && !body.photo && !body.audio) throw new BadRequestException('Le message est vide.');
     await this.assertCanTalk(userId, otherId);
     const [row] = await this.db
       .insert(messages)
-      .values({ senderId: userId, recipientId: otherId, text, photo: body.photo ?? null })
+      .values({
+        senderId: userId,
+        recipientId: otherId,
+        text,
+        photo: body.photo ?? null,
+        audio: body.audio ?? null,
+        audioSeconds: body.audio ? (body.audioSeconds ?? null) : null,
+      })
       .returning();
     return this.deliver(row!);
   }

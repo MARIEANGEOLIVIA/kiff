@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, Check, CheckCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Video, X,
+  ArrowLeft, Check, CircleCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Video, X,
 } from 'lucide-react'
 import PageHeader, { Empty } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
@@ -13,6 +13,9 @@ import { useCall } from '../lib/callContext'
 import { MAX_MESSAGE_LENGTH, loadConversations, loadThread, sendMessage, setOpenThread, useMessages } from '../lib/messages'
 import { ME_KEY, person, uploadIfNeeded, useDemo } from '../lib/store'
 import { ACCEPTED_IMAGES, compressImage } from '../lib/images'
+import { apiUpload } from '../lib/api'
+import { canRecordVoice, useVoiceRecorder } from '../lib/voice'
+import { MicButton, RecordingBar, VoicePlayer } from '../components/messages/VoiceNote'
 import { timeAgo } from '../lib/format'
 import { toast, useNow } from '../lib/toast'
 
@@ -51,6 +54,7 @@ function preview(m) {
   if (!m) return ''
   const prefix = m.from === ME_KEY ? 'Vous : ' : ''
   if (m.kind === 'call') return callText(m)
+  if (m.audio && !m.text) return `${prefix}🎤 Note vocale`
   if (m.photo && !m.text) return `${prefix}📷 Photo`
   return prefix + m.text
 }
@@ -139,7 +143,18 @@ function ConversationList() {
 
 /* ---------- Fil de discussion ---------- */
 
-function Bubble({ m, mine, showRead, onPhoto }) {
+/** Accusé de lecture : une coche = envoyé, deux coches cerclées en couleur = lu. */
+function Receipt({ read }) {
+  if (!read) return <Check size={13} aria-label="Envoyé" />
+  return (
+    <span className="inline-flex text-primary" role="img" aria-label="Lu">
+      <CircleCheck size={13} strokeWidth={2.5} />
+      <CircleCheck size={13} strokeWidth={2.5} className="-ml-1.5" />
+    </span>
+  )
+}
+
+function Bubble({ m, mine, onPhoto }) {
   if (m.kind === 'call') {
     const missed = m.call.status !== 'ended'
     const Icon = missed ? (mine ? PhoneOff : PhoneMissed) : mine ? PhoneOutgoing : PhoneIncoming
@@ -163,11 +178,12 @@ function Bubble({ m, mine, showRead, onPhoto }) {
             <img src={m.photo} alt="" loading="lazy" className="max-h-72 w-full object-cover" />
           </button>
         )}
+        {m.audio && <VoicePlayer src={m.audio} seconds={m.audioSeconds} mine={mine} />}
         {m.text && <p className="whitespace-pre-wrap break-words px-3.5 py-2">{m.text}</p>}
       </div>
       <span className="mt-0.5 flex items-center gap-1 px-1 text-[11px] text-muted">
         {timeFmt.format(m.createdAt)}
-        {mine && (showRead && m.readAt ? <><CheckCheck size={13} className="text-primary" /> Vu</> : <Check size={13} />)}
+        {mine && <Receipt read={!!m.readAt} />}
       </span>
     </li>
   )
@@ -185,6 +201,8 @@ function Thread({ userId }) {
   const listRef = useRef(null)
   const fileRef = useRef(null)
   const stickToBottom = useRef(true)
+  // 3 minutes atteintes : la note part toute seule.
+  const voice = useVoiceRecorder({ onLimit: () => sendVoice() })
 
   useEffect(() => {
     setOpenThread(userId)
@@ -248,7 +266,30 @@ function Thread({ userId }) {
     }
   }
 
-  const lastMineRead = [...items].reverse().find((m) => m.from === ME_KEY && m.kind === 'text')
+  const startVoice = async () => {
+    try {
+      await voice.start()
+    } catch (err) {
+      toast(err?.name === 'NotAllowedError' ? 'Autorisez le micro pour enregistrer une note vocale.' : 'Micro indisponible sur cet appareil.', { tone: 'error' })
+    }
+  }
+
+  const sendVoice = async () => {
+    if (sending) return
+    setSending(true)
+    stickToBottom.current = true
+    try {
+      const note = await voice.stop()
+      if (!note) return
+      const { url } = await apiUpload(note.file, 'audio')
+      await sendMessage(userId, { audio: url, audioSeconds: note.seconds })
+    } catch (err) {
+      toast(err.message || 'Envoi de la note vocale impossible.', { tone: 'error' })
+    } finally {
+      setSending(false)
+    }
+  }
+
   const photos = items.filter((m) => m.photo)
   const canMessage = thread?.canMessage !== false
 
@@ -330,7 +371,6 @@ function Thread({ userId }) {
                     key={m.id}
                     m={m}
                     mine={m.from === ME_KEY}
-                    showRead={m === lastMineRead}
                     onPhoto={(msg) => setViewer(photos.findIndex((x) => x.id === msg.id))}
                   />,
                 ]
@@ -350,6 +390,9 @@ function Thread({ userId }) {
               </button>
             </div>
           )}
+          {voice.recording ? (
+            <RecordingBar seconds={voice.seconds} sending={sending} onCancel={voice.cancel} onSend={sendVoice} />
+          ) : (
           <div className="flex items-end gap-2">
             <input ref={fileRef} type="file" accept={ACCEPTED_IMAGES} onChange={pickPhoto} className="hidden" />
             <button type="button" onClick={() => fileRef.current?.click()} aria-label="Ajouter une photo" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-primary hover:bg-primary/10">
@@ -368,16 +411,22 @@ function Thread({ userId }) {
               placeholder="Écrire un message…"
               className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-bg px-4 py-2.5 text-[15px] text-fg outline-none focus:border-primary"
             />
-            <motion.button
-              type="submit"
-              whileTap={{ scale: 0.9 }}
-              disabled={sending || (!text.trim() && !photo)}
-              aria-label="Envoyer"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40"
-            >
-              {sending ? <KiffLoader size={18} /> : <Send size={18} />}
-            </motion.button>
+            {/* Rien à envoyer : le bouton devient le micro (note vocale). */}
+            {!text.trim() && !photo && !sending && canRecordVoice() ? (
+              <MicButton onClick={startVoice} />
+            ) : (
+              <motion.button
+                type="submit"
+                whileTap={{ scale: 0.9 }}
+                disabled={sending || (!text.trim() && !photo)}
+                aria-label="Envoyer"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40"
+              >
+                {sending ? <KiffLoader size={18} /> : <Send size={18} />}
+              </motion.button>
+            )}
           </div>
+          )}
         </form>
       ) : (
         <p className="border-t border-line px-4 py-3 text-center text-sm text-muted">Vous n’êtes plus amis : vous ne pouvez plus vous écrire.</p>

@@ -4,17 +4,19 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/database.js';
 import { media } from '../db/schema.js';
-import { detectFileType } from './file-type.js';
+import { asAudio, detectFileType } from './file-type.js';
 import { StorageService } from './storage.service.js';
 
 /** Cloudinary free plan: 10 MB per image, 100 MB per video. */
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 export const MAX_VIDEO_SIZE = 60 * 1024 * 1024;
+/** Voice notes: 3 minutes of Opus/AAC weigh well under 5 MB. */
+export const MAX_AUDIO_SIZE = 10 * 1024 * 1024;
 
 export interface UploadedMedia {
   id: string;
   url: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio';
   mime: string;
   size: number;
 }
@@ -28,15 +30,26 @@ export class MediaService {
     private readonly storage: StorageService,
   ) {}
 
-  async upload(ownerId: string, file: { buffer: Buffer; size: number } | undefined, expected?: 'image' | 'video'): Promise<UploadedMedia> {
+  async upload(ownerId: string, file: { buffer: Buffer; size: number } | undefined, expected?: 'image' | 'video' | 'audio'): Promise<UploadedMedia> {
     if (!file?.buffer?.length) throw new BadRequestException('Aucun fichier reçu (champ « file »).');
-    const type = detectFileType(file.buffer);
-    if (!type) throw new BadRequestException('Format non pris en charge : JPEG, PNG, WebP, GIF, MP4, WebM ou MOV.');
+    const detected = detectFileType(file.buffer);
+    // Audio only where it is asked for (voice notes): photos and videos stay what they were.
+    const type = expected === 'audio' ? asAudio(detected) : detected?.kind === 'audio' ? null : detected;
+    if (!type) {
+      throw new BadRequestException(
+        expected === 'audio' ? 'Format audio non pris en charge : WebM, MP4/M4A, OGG, MP3 ou WAV.' : 'Format non pris en charge : JPEG, PNG, WebP, GIF, MP4, WebM ou MOV.',
+      );
+    }
     if (expected && type.kind !== expected) {
       throw new BadRequestException(expected === 'image' ? 'Ce fichier n’est pas une image.' : 'Ce fichier n’est pas une vidéo.');
     }
-    const max = type.kind === 'image' ? MAX_IMAGE_SIZE : MAX_VIDEO_SIZE;
-    if (file.size > max) throw new PayloadTooLargeException(type.kind === 'image' ? 'Image trop lourde (10 Mo maximum).' : 'Vidéo trop lourde (60 Mo maximum).');
+    const limits = {
+      image: [MAX_IMAGE_SIZE, 'Image trop lourde (10 Mo maximum).'],
+      video: [MAX_VIDEO_SIZE, 'Vidéo trop lourde (60 Mo maximum).'],
+      audio: [MAX_AUDIO_SIZE, 'Note vocale trop lourde (10 Mo maximum).'],
+    } as const;
+    const [max, tooBig] = limits[type.kind];
+    if (file.size > max) throw new PayloadTooLargeException(tooBig);
 
     const key = `${type.kind}s/${ownerId}/${randomUUID()}.${type.ext}`;
     const url = await this.storage.put(key, file.buffer, type.mime);

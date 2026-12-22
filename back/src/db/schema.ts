@@ -368,6 +368,9 @@ export const messages = pgTable(
     kind: text().$type<'text' | 'call'>().notNull().default('text'),
     text: text().notNull().default(''),
     photo: text(),
+    // Voice note: file URL and length in seconds.
+    audio: text(),
+    audioSeconds: integer('audio_seconds'),
     call: jsonb().$type<CallLog>(),
     createdAt: createdAt(),
     readAt: timestamp('read_at', { withTimezone: true }),

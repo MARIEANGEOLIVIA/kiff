@@ -63,7 +63,8 @@ export class StorageService {
       return `${this.publicBase}/${key}`;
     }
 
-    const video = this.resourceType(key) === 'video';
+    const audio = key.startsWith('audios/');
+    const video = !audio && this.resourceType(key) === 'video';
     const params: Record<string, string> = { public_id: this.publicId(key), timestamp: String(Math.floor(Date.now() / 1000)) };
     if (video) {
       // MOV (iPhone, often HEVC) and WebM do not play in every browser: Cloudinary prepares an H.264 MP4
@@ -78,6 +79,10 @@ export class StorageService {
     form.append('signature', signCloudinary(params, this.cloud.apiSecret));
 
     const result = await this.call<{ secure_url: string }>(`${this.resourceType(key)}/upload`, form, 120_000);
+    if (audio) {
+      // Delivered as MP3, converted by Cloudinary on first play: WebM/Opus does not play everywhere (older Safari).
+      return result.secure_url.replace(/\.[^./]+$/, '.mp3');
+    }
     if (video) {
       // Same transformation as the eager one, with the .mp4 extension: the URL of the converted file.
       return result.secure_url.replace('/video/upload/', `/video/upload/${VIDEO_TRANSFORMATION}/`).replace(/\.[^./]+$/, '.mp4');
@@ -106,7 +111,8 @@ export class StorageService {
   }
 
   private resourceType(key: string): 'image' | 'video' {
-    return key.startsWith('videos/') ? 'video' : 'image';
+    // Cloudinary stores audio files as "video" resources.
+    return key.startsWith('videos/') || key.startsWith('audios/') ? 'video' : 'image';
   }
 
   private async call<T>(path: string, form: FormData, timeoutMs: number): Promise<T> {
