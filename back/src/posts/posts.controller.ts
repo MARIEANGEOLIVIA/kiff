@@ -74,7 +74,7 @@ export class PostsController {
 
   @Post(':id/comments')
   addComment(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: commentSchema }) body: z.infer<typeof commentSchema>) {
-    return this.postsService.addComment(userId, id, body.text);
+    return this.postsService.addComment(userId, id, body.text, body.replyToId);
   }
 
   @Patch(':id/comments/:commentId')

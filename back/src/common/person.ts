@@ -25,6 +25,8 @@ export function toPerson(u: PersonRow): Person {
   };
 }
 
+import { inArray } from 'drizzle-orm';
+import type { Database } from '../db/database.js';
 import { users } from '../db/schema.js';
 
 /** Columns to select for a Person. */
@@ -37,3 +39,11 @@ export const personColumns = {
   city: users.city,
   country: users.country,
 };
+
+/** People by id, for the « en réponse à » of comment replies (one query). */
+export async function peopleById(db: Database, ids: (string | null | undefined)[]) {
+  const list = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (!list.length) return new Map<string, Person>();
+  const rows = await db.select(personColumns).from(users).where(inArray(users.id, list));
+  return new Map(rows.map((p) => [p.id, toPerson(p)]));
+}

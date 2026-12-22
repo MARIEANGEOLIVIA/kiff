@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle
 import { personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
-import { type CallLog, type MessageRow, type StoryRef, messages, users } from '../db/schema.js';
+import { type CallLog, type MessageRow, type StoryRef, customStickers, messages, users } from '../db/schema.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { RelationsService } from '../social/relations.service.js';
 
@@ -22,6 +22,8 @@ export function toMessage(m: MessageRow) {
     photo: m.photo,
     audio: m.audio,
     audioSeconds: m.audioSeconds,
+    sticker: m.sticker,
+    stickerUrl: m.stickerUrl,
     story: m.story,
     call: m.call,
     createdAt: m.createdAt,
@@ -112,8 +114,11 @@ export class MessagesService {
     };
   }
 
-  async send(userId: string, otherId: string, body: { text: string; photo?: string | null; audio?: string | null; audioSeconds?: number | null; story?: StoryRef | null }) {
+  async send(userId: string, otherId: string, body: { text: string; photo?: string | null; audio?: string | null; audioSeconds?: number | null; sticker?: string | null; customStickerId?: string | null; story?: StoryRef | null }) {
     const text = body.text.trim();
+    // A sticker is sent on its own, like a big emoji.
+    if (body.customStickerId) return this.sendCustomSticker(userId, otherId, body.customStickerId);
+    if (body.sticker) return this.sendSticker(userId, otherId, body.sticker);
     if (!text && !body.photo && !body.audio) throw new BadRequestException('Le message est vide.');
     await this.assertCanTalk(userId, otherId);
     const [row] = await this.db
@@ -128,6 +133,25 @@ export class MessagesService {
         story: body.story ?? null,
       })
       .returning();
+    return this.deliver(row!);
+  }
+
+  private async sendSticker(userId: string, otherId: string, sticker: string) {
+    await this.assertCanTalk(userId, otherId);
+    const [row] = await this.db.insert(messages).values({ senderId: userId, recipientId: otherId, sticker }).returning();
+    return this.deliver(row!);
+  }
+
+  /** One of the sender's own stickers: its image goes with the message, so it stays even if the sticker is deleted. */
+  private async sendCustomSticker(userId: string, otherId: string, stickerId: string) {
+    const [sticker] = await this.db
+      .select({ url: customStickers.url })
+      .from(customStickers)
+      .where(and(eq(customStickers.id, stickerId), eq(customStickers.ownerId, userId)))
+      .limit(1);
+    if (!sticker) throw new NotFoundException('Sticker introuvable.');
+    await this.assertCanTalk(userId, otherId);
+    const [row] = await this.db.insert(messages).values({ senderId: userId, recipientId: otherId, sticker: 'custom', stickerUrl: sticker.url }).returning();
     return this.deliver(row!);
   }
 

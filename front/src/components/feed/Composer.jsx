@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react'
-import { ImagePlus, X } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { ImagePlus, SlidersHorizontal, X } from 'lucide-react'
+import MediaEditor from '../ui/MediaEditor'
 import KiffLoader from '../ui/KiffLoader'
 import Modal from '../ui/Modal'
 import Avatar from '../ui/Avatar'
@@ -11,7 +13,11 @@ import { toast } from '../../lib/toast'
 function ComposerForm({ post, pickOnOpen, onDone }) {
   const me = person(ME_KEY)
   const [text, setText] = useState(post?.text ?? '')
-  const [photos, setPhotos] = useState(post?.photos ?? [])
+  // { src, file } : file = fichier d'origine (meilleure qualité pour retoucher), absent pour une photo déjà publiée.
+  const [photos, setPhotos] = useState(() => (post?.photos ?? []).map((src) => ({ src, file: null })))
+  const [editing, setEditing] = useState(null) // { index, file } : photo ouverte dans l'éditeur
+  const [opening, setOpening] = useState(null) // index de la photo en cours de chargement pour l'éditeur
+  const cancelEdit = useCallback(() => setEditing(null), [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef(null)
@@ -25,12 +31,34 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
     setBusy(true)
     try {
       const urls = await Promise.all(list.map((f) => compressImage(f)))
-      setPhotos((p) => [...p, ...urls])
+      setPhotos((p) => [...p, ...urls.map((src, i) => ({ src, file: list[i] }))])
     } catch (err) {
       setError(err.message)
     } finally {
       setBusy(false)
     }
+  }
+
+  /** Ouvre l'éditeur sur une photo : son fichier d'origine, ou l'image publiée téléchargée. */
+  const edit = async (index) => {
+    const photo = photos[index]
+    if (photo.file) return setEditing({ index, file: photo.file })
+    setOpening(index)
+    try {
+      const blob = await (await fetch(photo.src)).blob()
+      setEditing({ index, file: new File([blob], 'photo', { type: blob.type || 'image/jpeg' }) })
+    } catch {
+      setError('Impossible d’ouvrir cette photo pour la modifier.')
+    } finally {
+      setOpening(null)
+    }
+  }
+
+  const edited = (src) => {
+    const { index, file } = editing
+    // Le fichier d'origine est gardé : retoucher à nouveau repart de l'original, pas d'une copie déjà compressée.
+    setPhotos((p) => p.map((x, i) => (i === index ? { src, file } : x)))
+    setEditing(null)
   }
 
   const empty = !text.trim() && photos.length === 0
@@ -42,10 +70,10 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
     setBusy(true)
     try {
       if (post) {
-        await editPost(post.id, { text, photos })
+        await editPost(post.id, { text, photos: photos.map((p) => p.src) })
         toast('Publication modifiée')
       } else {
-        await createPost({ text, photos })
+        await createPost({ text, photos: photos.map((p) => p.src) })
         toast('Publication partagée 🎉')
       }
       onDone()
@@ -75,9 +103,18 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
 
       {photos.length > 0 && (
         <ul className="grid grid-cols-2 gap-2">
-          {photos.map((src, i) => (
+          {photos.map(({ src }, i) => (
             <li key={`${i}-${src.slice(-24)}`} className="relative aspect-[4/3] overflow-hidden rounded-xl">
               <img src={src} alt={`Photo ${i + 1}`} className="absolute inset-0 h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => edit(i)}
+                disabled={opening !== null}
+                aria-label={`Modifier la photo ${i + 1}`}
+                className="absolute bottom-1.5 left-1.5 flex h-8 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-medium text-white backdrop-blur transition hover:bg-black/80"
+              >
+                {opening === i ? <KiffLoader size={14} /> : <SlidersHorizontal size={14} />} Modifier
+              </button>
               <button
                 type="button"
                 onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}
@@ -109,6 +146,10 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
           e.target.value = ''
         }}
       />
+
+      <AnimatePresence>
+        {editing && <MediaEditor file={editing.file} title={`Modifier la photo ${editing.index + 1}`} onDone={edited} onCancel={cancelEdit} />}
+      </AnimatePresence>
 
       {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
 

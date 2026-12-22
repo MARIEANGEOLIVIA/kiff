@@ -67,6 +67,37 @@ describe('Messages and calls (e2e)', () => {
       await ctx.http.get(`${API}/messages`).expect(401);
     });
 
+    it('sends a sticker on its own (text ignored), refuses unknown ids and strangers', async () => {
+      const sent = await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ sticker: 'love', text: 'ignoré' }).expect(201);
+      expect(sent.body).toMatchObject({ from: awa.id, to: kofi.id, sticker: 'love', text: '', photo: null });
+      await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ sticker: '<script>' }).expect(400);
+      await ctx.http.post(`${API}/messages/${stranger.id}`).set(awa.auth).send({ sticker: 'love' }).expect(403);
+    });
+
+    it('makes custom stickers from own images, sends them, saves a received one, deletes one', async () => {
+      const image = await uploadImage(ctx, awa);
+      const created = await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ image }).expect(201);
+      expect(created.body).toMatchObject({ url: image });
+      // Same image twice: the same sticker.
+      expect((await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ image }).expect(201)).body.id).toBe(created.body.id);
+      // Someone else's upload is refused.
+      await ctx.http.post(`${API}/stickers`).set(kofi.auth).send({ image }).expect(400);
+      expect((await ctx.http.get(`${API}/stickers`).set(awa.auth).expect(200)).body).toHaveLength(1);
+
+      const sent = await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ customStickerId: created.body.id }).expect(201);
+      expect(sent.body).toMatchObject({ sticker: 'custom', stickerUrl: image });
+      await ctx.http.post(`${API}/messages/${awa.id}`).set(kofi.auth).send({ customStickerId: created.body.id }).expect(404);
+
+      // Kofi keeps the sticker he received.
+      const kept = await ctx.http.post(`${API}/stickers`).set(kofi.auth).send({ fromMessageId: sent.body.id }).expect(201);
+      expect(kept.body.url).toBe(image);
+      await ctx.http.post(`${API}/stickers`).set(stranger.auth).send({ fromMessageId: sent.body.id }).expect(404);
+
+      await ctx.http.delete(`${API}/stickers/${created.body.id}`).set(awa.auth).expect(204);
+      expect((await ctx.http.get(`${API}/stickers`).set(awa.auth).expect(200)).body).toEqual([]);
+      await ctx.http.delete(`${API}/stickers/${kept.body.id}`).set(awa.auth).expect(404);
+    });
+
     it('hides the conversation once a member is blocked', async () => {
       const victor = await signUp(ctx, 'Victor');
       await befriend(ctx, awa, victor);

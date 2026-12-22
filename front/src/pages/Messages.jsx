@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, Check, CheckCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Video, X,
+  ArrowLeft, Check, CheckCheck, ImagePlus, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send, Sticker as StickerIcon, Video, X,
 } from 'lucide-react'
 import PageHeader, { Empty } from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
@@ -16,6 +16,8 @@ import { ACCEPTED_IMAGES, compressImage } from '../lib/images'
 import { apiUpload } from '../lib/api'
 import { canRecordVoice, useVoiceRecorder } from '../lib/voice'
 import { MicButton, RecordingBar, VoicePlayer } from '../components/messages/VoiceNote'
+import { CustomSticker, Sticker, StickerPicker } from '../components/messages/Stickers'
+import { saveReceivedSticker, stickerById } from '../lib/stickers'
 import { timeAgo } from '../lib/format'
 import { toast, useNow } from '../lib/toast'
 
@@ -55,6 +57,7 @@ function preview(m) {
   const prefix = m.from === ME_KEY ? 'Vous : ' : ''
   if (m.kind === 'call') return callText(m)
   if (m.story) return `${prefix}${m.story.reaction ? `${m.text} à une story` : `Story : ${m.text}`}`
+  if (m.sticker) return stickerById(m.sticker) ? `${prefix}Sticker « ${stickerById(m.sticker).label} »` : `${prefix}Sticker`
   if (m.audio && !m.text) return `${prefix}🎤 Note vocale`
   if (m.photo && !m.text) return `${prefix}📷 Photo`
   return prefix + m.text
@@ -180,7 +183,12 @@ function Bubble({ m, mine, onPhoto }) {
   return (
     <li className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
       {m.story && <StoryRef story={m.story} mine={mine} />}
-      {m.story?.reaction ? (
+      {m.sticker ? (
+        // Sticker : affiché seul, sans bulle, avec un petit rebond à l'arrivée.
+        <motion.span initial={{ scale: 0.6, rotate: mine ? 8 : -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 16 }} className="block px-1 py-1">
+          {m.stickerUrl ? <CustomSticker src={m.stickerUrl} size={128} /> : <Sticker id={m.sticker} size={128} />}
+        </motion.span>
+      ) : m.story?.reaction ? (
         // Réaction à une story : grand emoji, sans bulle.
         <span className="px-1 text-5xl leading-none" role="img" aria-label={`Réaction ${m.text}`}>{m.text}</span>
       ) : (
@@ -201,6 +209,19 @@ function Bubble({ m, mine, onPhoto }) {
       <span className="mt-0.5 flex items-center gap-1 px-1 text-[11px] text-muted">
         {timeFmt.format(m.createdAt)}
         {mine && <Receipt read={!!m.readAt} />}
+        {!mine && m.stickerUrl && (
+          <button
+            type="button"
+            onClick={() =>
+              saveReceivedSticker(m.id)
+                .then(() => toast('Ajouté à vos stickers'))
+                .catch((err) => toast(err.message || 'Impossible d’ajouter ce sticker.', { tone: 'error' }))
+            }
+            className="ml-1 font-semibold text-primary hover:underline"
+          >
+            Ajouter à mes stickers
+          </button>
+        )}
       </span>
     </li>
   )
@@ -287,6 +308,22 @@ function Thread({ userId }) {
       setPhoto(null)
     } catch (err) {
       toast(err.message, { tone: 'error' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const [stickers, setStickers] = useState(false)
+  const closeStickers = useCallback(() => setStickers(false), [setStickers])
+  const sendSticker = async (id) => {
+    if (sending) return
+    setStickers(false)
+    setSending(true)
+    stickToBottom.current = true
+    try {
+      await sendMessage(userId, typeof id === 'string' ? { sticker: id } : { customStickerId: id.custom })
+    } catch (err) {
+      toast(err.message || 'Envoi du sticker impossible.', { tone: 'error' })
     } finally {
       setSending(false)
     }
@@ -418,6 +455,7 @@ function Thread({ userId }) {
               </button>
             </div>
           )}
+          <AnimatePresence>{stickers && !voice.recording && <StickerPicker onPick={sendSticker} onPickCustom={(custom) => sendSticker({ custom })} onClose={closeStickers} disabled={sending} />}</AnimatePresence>
           {voice.recording ? (
             <RecordingBar seconds={voice.seconds} sending={sending} onCancel={voice.cancel} onSend={sendVoice} />
           ) : (
@@ -425,6 +463,16 @@ function Thread({ userId }) {
             <input ref={fileRef} type="file" accept={ACCEPTED_IMAGES} onChange={pickPhoto} className="hidden" />
             <button type="button" onClick={() => fileRef.current?.click()} aria-label="Ajouter une photo" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-primary hover:bg-primary/10">
               <ImagePlus size={21} />
+            </button>
+            <button
+              type="button"
+              data-sticker-toggle
+              onClick={() => setStickers((v) => !v)}
+              aria-label="Stickers"
+              aria-expanded={stickers}
+              className={`-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-primary hover:bg-primary/10 ${stickers ? 'bg-primary/10' : ''}`}
+            >
+              <StickerIcon size={21} />
             </button>
             <label className="sr-only" htmlFor="message-input">Votre message</label>
             <textarea

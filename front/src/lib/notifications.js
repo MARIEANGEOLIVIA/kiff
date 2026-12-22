@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { apiGet, apiPut } from './api'
+import { apiDelete, apiGet, apiPut } from './api'
 import { DEFAULT_AVATAR } from './store'
 
 /*
@@ -37,11 +37,32 @@ export async function loadNotifications() {
   })
 }
 
-/** Panneau ouvert : le compteur passe à zéro, les éléments restent marqués « nouveaux » jusqu'au prochain chargement. */
-export async function markNotificationsSeen() {
+/* Actions au choix du membre : appliquées tout de suite à l'écran, puis envoyées au serveur (rechargement si échec). */
+const items = (list) => ({ items: list, unread: list.filter((n) => n.unread).length })
+const resync = () => loadNotifications().catch(() => {})
+
+export async function markAllNotificationsRead() {
   if (!state.unread) return
-  set({ unread: 0 })
-  await apiPut('/notifications/seen').catch(() => {})
+  set(items(state.items.map((n) => ({ ...n, unread: false }))))
+  await apiPut('/notifications/seen').catch(resync)
+}
+
+/** Marque une notification lue (read = true) ou non lue (read = false). */
+export async function setNotificationRead(id, read = true) {
+  const n = state.items.find((x) => x.id === id)
+  if (!n || n.unread === !read) return
+  set(items(state.items.map((x) => (x.id === id ? { ...x, unread: !read } : x))))
+  await apiPut(`/notifications/${encodeURIComponent(id)}/read`, { read }).catch(resync)
+}
+
+export async function deleteNotification(id) {
+  set(items(state.items.filter((x) => x.id !== id)))
+  await apiDelete(`/notifications/${encodeURIComponent(id)}`).catch(resync)
+}
+
+export async function clearNotifications() {
+  set(items([]))
+  await apiDelete('/notifications').catch(resync)
 }
 
 export function startNotifications() {
@@ -72,6 +93,10 @@ export function describe(n) {
       return { text: `${who} a réagi ${REACTIONS[n.extra] ?? ''} à votre publication`, to: `/home?vue=mes-publications&post=${n.targetId}` }
     case 'post_comment':
       return { text: `${who} a commenté : « ${n.extra} »`, to: `/home?vue=mes-publications&post=${n.targetId}&commentaires=1` }
+    case 'comment_reply':
+      return { text: `${who} a répondu à votre commentaire : « ${n.extra} »`, to: `/home?post=${n.targetId}&commentaires=1` }
+    case 'loop_comment_reply':
+      return { text: `${who} a répondu à votre message : « ${n.extra} »`, to: `/loops?loop=${n.targetId}` }
     case 'loop_like':
       return { text: `${who} a aimé votre loop`, to: `/loops?loop=${n.targetId}` }
     case 'loop_comment':

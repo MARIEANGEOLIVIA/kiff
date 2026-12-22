@@ -1,0 +1,321 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2e25a812-7498-4991-8089-ddae3b616e27",
+  "prevIds": [
+    "584389af-966b-4494-bd3e-abb40d9d701d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "comments",
+        "reply_to_id"
+      ],
+      "writes": [
+        "s|col|public.comments.reply_to_id",
+        "n|col|public.comments.reply_to_id",
+        "e|col|public.comments.reply_to_id"
+      ],
+      "reads": [
+        "n|tbl|public.comments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "comments",
+        "reply_to_author_id"
+      ],
+      "writes": [
+        "s|col|public.comments.reply_to_author_id",
+        "n|col|public.comments.reply_to_author_id",
+        "e|col|public.comments.reply_to_author_id"
+      ],
+      "reads": [
+        "n|tbl|public.comments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "loop_comments",
+        "reply_to_id"
+      ],
+      "writes": [
+        "s|col|public.loop_comments.reply_to_id",
+        "n|col|public.loop_comments.reply_to_id",
+        "e|col|public.loop_comments.reply_to_id"
+      ],
+      "reads": [
+        "n|tbl|public.loop_comments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "loop_comments",
+        "reply_to_author_id"
+      ],
+      "writes": [
+        "s|col|public.loop_comments.reply_to_author_id",
+        "n|col|public.loop_comments.reply_to_author_id",
+        "e|col|public.loop_comments.reply_to_author_id"
+      ],
+      "reads": [
+        "n|tbl|public.loop_comments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "comments"
+      ],
+      "writes": [
+        "s|fk|public.comments.comments_reply_to_id_comments_id_fkey",
+        "n|fk|public.comments.comments_reply_to_id_comments_id_fkey",
+        "e|fk|public.comments.comments_reply_to_id_comments_id_fkey",
+        "n|con|public.comments.comments_reply_to_id_comments_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.comments",
+        "n|sch|public",
+        "n|tbl|public.comments",
+        "n|sch|public",
+        "n|col|public.comments.reply_to_id",
+        "n|col|public.comments.id",
+        "e|uniqueness|public.comments.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "comments"
+      ],
+      "writes": [
+        "s|fk|public.comments.comments_reply_to_author_id_users_id_fkey",
+        "n|fk|public.comments.comments_reply_to_author_id_users_id_fkey",
+        "e|fk|public.comments.comments_reply_to_author_id_users_id_fkey",
+        "n|con|public.comments.comments_reply_to_author_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.comments",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.comments.reply_to_author_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "loop_comments"
+      ],
+      "writes": [
+        "s|fk|public.loop_comments.loop_comments_reply_to_id_loop_comments_id_fkey",
+        "n|fk|public.loop_comments.loop_comments_reply_to_id_loop_comments_id_fkey",
+        "e|fk|public.loop_comments.loop_comments_reply_to_id_loop_comments_id_fkey",
+        "n|con|public.loop_comments.loop_comments_reply_to_id_loop_comments_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.loop_comments",
+        "n|sch|public",
+        "n|tbl|public.loop_comments",
+        "n|sch|public",
+        "n|col|public.loop_comments.reply_to_id",
+        "n|col|public.loop_comments.id",
+        "e|uniqueness|public.loop_comments.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "loop_comments"
+      ],
+      "writes": [
+        "s|fk|public.loop_comments.loop_comments_reply_to_author_id_users_id_fkey",
+        "n|fk|public.loop_comments.loop_comments_reply_to_author_id_users_id_fkey",
+        "e|fk|public.loop_comments.loop_comments_reply_to_author_id_users_id_fkey",
+        "n|con|public.loop_comments.loop_comments_reply_to_author_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.loop_comments",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.loop_comments.reply_to_author_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "comments",
+        "name": "reply_to_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "comments",
+        "name": "reply_to_author_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loop_comments",
+        "name": "reply_to_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loop_comments",
+        "name": "reply_to_author_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "comments",
+        "name": "comments_reply_to_id_comments_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "reply_to_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "comments",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "comments",
+        "name": "comments_reply_to_author_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "reply_to_author_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loop_comments",
+        "name": "loop_comments_reply_to_id_loop_comments_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "reply_to_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "loop_comments",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loop_comments",
+        "name": "loop_comments_reply_to_author_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "reply_to_author_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

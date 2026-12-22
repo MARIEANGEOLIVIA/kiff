@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, inArray, lt, notInArray, or, type SQL } from 'drizzle-orm';
-import { personColumns, toPerson } from '../common/person.js';
+import { type Person, peopleById, personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
 import { comments, postReactions, posts, type ReactionType, savedPosts, users } from '../db/schema.js';
@@ -108,19 +108,23 @@ export class PostsService {
     return (await this.commentsFor(viewerId, [postId])).get(postId) ?? [];
   }
 
-  async addComment(authorId: string, postId: string, text: string) {
+  async addComment(authorId: string, postId: string, text: string, replyToId?: string | null) {
     await this.visiblePost(authorId, postId);
-    const [c] = await this.db.insert(comments).values({ postId, authorId, text }).returning();
-    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
-    return toComment(c!, toPerson(author!));
+    const parent = replyToId ? await this.findComment(postId, replyToId) : null;
+    const [c] = await this.db
+      .insert(comments)
+      .values({ postId, authorId, text, replyToId: parent?.id ?? null, replyToAuthorId: parent?.authorId ?? null })
+      .returning();
+    const people = await peopleById(this.db, [authorId, parent?.authorId]);
+    return toComment(c!, people.get(authorId)!, people);
   }
 
   async editComment(userId: string, postId: string, commentId: string, text: string) {
     const c = await this.findComment(postId, commentId);
     if (c.authorId !== userId) throw new ForbiddenException('Vous ne pouvez modifier que vos propres commentaires.');
     const [updated] = await this.db.update(comments).set({ text, editedAt: new Date() }).where(eq(comments.id, commentId)).returning();
-    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, userId));
-    return toComment(updated!, toPerson(author!));
+    const people = await peopleById(this.db, [userId, updated!.replyToAuthorId]);
+    return toComment(updated!, people.get(userId)!, people);
   }
 
   /** The comment's author or the post's author may delete it. */
@@ -182,9 +186,13 @@ export class PostsService {
       .innerJoin(users, eq(users.id, comments.authorId))
       .where(and(inArray(comments.postId, postIds), hidden.length ? notInArray(comments.authorId, hidden) : undefined))
       .orderBy(asc(comments.createdAt), asc(comments.id));
+    const replied = await peopleById(
+      this.db,
+      rows.map((r) => r.comment.replyToAuthorId),
+    );
     for (const r of rows) {
       const list = byPost.get(r.comment.postId) ?? [];
-      list.push(toComment(r.comment, toPerson(r.author)));
+      list.push(toComment(r.comment, toPerson(r.author), replied));
       byPost.set(r.comment.postId, list);
     }
     return byPost;
@@ -230,6 +238,16 @@ export class PostsService {
   }
 }
 
-function toComment(c: typeof comments.$inferSelect, author: ReturnType<typeof toPerson>) {
-  return { id: c.id, postId: c.postId, author, text: c.text, createdAt: c.createdAt, editedAt: c.editedAt };
+function toComment(c: typeof comments.$inferSelect, author: Person, people: Map<string, Person>) {
+  const replyAuthor = c.replyToAuthorId ? people.get(c.replyToAuthorId) : undefined;
+  return {
+    id: c.id,
+    postId: c.postId,
+    author,
+    text: c.text,
+    // « En réponse à » : id null once the original comment is deleted.
+    replyTo: replyAuthor ? { id: c.replyToId, author: replyAuthor } : null,
+    createdAt: c.createdAt,
+    editedAt: c.editedAt,
+  };
 }

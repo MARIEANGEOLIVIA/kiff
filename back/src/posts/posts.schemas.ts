@@ -27,4 +27,6 @@ export const reactionSchema = z.object({ type: z.enum(REACTION_TYPES) });
 
 export const commentSchema = z.object({
   text: z.string().trim().min(1, 'Le commentaire est vide.').max(MAX_COMMENT_LENGTH, `${MAX_COMMENT_LENGTH} caractères maximum.`),
+  // Reply to someone's comment on the same post.
+  replyToId: z.uuid().nullish(),
 });

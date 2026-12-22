@@ -12,6 +12,7 @@ import Menu from '../components/ui/Menu'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import MediaEditor from '../components/ui/MediaEditor'
+import { ReplyTag, ReplyingBanner } from '../components/feed/CommentReply'
 import VideoEditor, { EditedVideo } from '../components/ui/VideoEditor'
 import { EMPTY_VIDEO_EDIT, videoEditPayload } from '../lib/videoEdit'
 import {
@@ -198,8 +199,11 @@ function LoopComments({ loop }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const list = useRef(null)
+  const field = useRef(null)
+  const [replyTo, setReplyTo] = useState(null) // message auquel on répond
   const me = person(ME_KEY)
   const loopMine = loop.author === ME_KEY
+  const target = replyTo && comments?.find((c) => c.id === replyTo.id)
 
   useEffect(() => {
     let alive = true
@@ -222,9 +226,10 @@ function LoopComments({ loop }) {
     setBusy(true)
     setError('')
     try {
-      const c = await addLoopComment(loop.id, value)
+      const c = await addLoopComment(loop.id, value, target?.id ?? null)
       setComments((cs) => [...(cs ?? []), c])
       setText('')
+      setReplyTo(null)
     } catch (err) {
       setError(err.message || 'Envoi impossible.')
     } finally {
@@ -269,16 +274,29 @@ function LoopComments({ loop }) {
                 },
               ].filter(Boolean)
               return (
-                <li key={c.id} className="flex gap-2.5">
+                <li key={c.id} id={`comment-${c.id}`} className={`flex gap-2.5 rounded-2xl ${c.replyTo ? 'ml-8' : ''}`}>
                   <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
                     <Avatar person={author} size="h-8 w-8" />
                   </ProfileLink>
                   <div className="min-w-0 flex-1">
+                    <ReplyTag replyTo={c.replyTo} />
                     <div className="inline-block max-w-full rounded-2xl bg-surface-strong px-3.5 py-2">
                       <ProfileLink person={author} className="block text-sm font-semibold text-fg hover:underline">{mine ? 'Vous' : author.name}</ProfileLink>
                       <p className="whitespace-pre-line break-words text-sm text-fg">{c.text}</p>
                     </div>
-                    <p className="mt-0.5 px-2 text-[11px] text-muted">{timeAgo(c.createdAt, now)}</p>
+                    <p className="mt-0.5 flex items-center gap-2 px-2 text-[11px] text-muted">
+                      <span>{timeAgo(c.createdAt, now)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTo(c)
+                          field.current?.focus()
+                        }}
+                        className="font-semibold hover:text-primary"
+                      >
+                        Répondre
+                      </button>
+                    </p>
                   </div>
                   {items.length > 0 && <Menu label={`Options du message de ${author.first}`} icon={MoreHorizontal} buttonClassName="h-8 w-8" items={items} />}
                 </li>
@@ -288,16 +306,20 @@ function LoopComments({ loop }) {
         )}
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-red-500">{error}</p>}
-      <form onSubmit={send} className="mt-3 flex items-center gap-2.5 border-t border-line pt-3">
+      <div className="mt-3 border-t border-line pt-3">
+      <ReplyingBanner comment={target} onCancel={() => setReplyTo(null)} />
+      <form onSubmit={send} className="flex items-center gap-2.5">
         <Avatar person={me} size="h-8 w-8" />
         <label className="flex-1">
           <span className="sr-only">Écrire un message</span>
           <input
+            ref={field}
             autoFocus
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={MAX_COMMENT_LENGTH}
-            placeholder={loopMine ? 'Répondre…' : `Réagir au loop de ${person(loop.author).first}…`}
+            onKeyDown={(e) => e.key === 'Escape' && target && (e.stopPropagation(), setReplyTo(null))}
+            placeholder={target ? `Répondre à ${target.author === ME_KEY ? 'vous-même' : person(target.author).first}…` : loopMine ? 'Répondre…' : `Réagir au loop de ${person(loop.author).first}…`}
             className="w-full rounded-full bg-surface-strong px-4 py-2.5 text-sm text-fg outline-none ring-primary/40 placeholder:text-muted/70 focus:ring-2"
           />
         </label>
@@ -310,6 +332,7 @@ function LoopComments({ loop }) {
           {busy ? <KiffLoader size={16} /> : <SendHorizontal size={17} />}
         </button>
       </form>
+      </div>
     </div>
   )
 }

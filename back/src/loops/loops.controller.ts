@@ -31,6 +31,8 @@ const listQuery = paginationQuery.extend({ view: z.enum(['all', 'mine', 'saved',
 export const MAX_LOOP_COMMENT_LENGTH = 500;
 const commentSchema = z.object({
   text: z.string().trim().min(1, 'Le message est vide.').max(MAX_LOOP_COMMENT_LENGTH, `${MAX_LOOP_COMMENT_LENGTH} caractères maximum.`),
+  // Reply to someone's message under the same loop.
+  replyToId: z.uuid().nullish(),
 });
 
 @Controller('loops')
@@ -93,7 +95,7 @@ export class LoopsController {
 
   @Post(':id/comments')
   addComment(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: commentSchema }) body: z.infer<typeof commentSchema>) {
-    return this.loopsService.addComment(userId, id, body.text);
+    return this.loopsService.addComment(userId, id, body.text, body.replyToId);
   }
 
   @Delete(':id/comments/:commentId')

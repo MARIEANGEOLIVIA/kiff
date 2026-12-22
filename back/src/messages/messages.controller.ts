@@ -9,6 +9,10 @@ const sendSchema = z.object({
   photo: mediaUrl.nullish(),
   audio: mediaUrl.nullish(),
   audioSeconds: z.number().int().min(1).max(MAX_VOICE_SECONDS).nullish(),
+  // Id of a built-in sticker of the front (e.g. "love", "lol").
+  sticker: z.string().regex(/^[a-z0-9-]{1,32}$/, 'Sticker inconnu.').nullish(),
+  // One of the sender's own stickers (GET /stickers).
+  customStickerId: z.uuid().nullish(),
 });
 
 @Controller('messages')

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Flag, MoreHorizontal, Pencil, SendHorizontal, Trash2 } from 'lucide-react'
 import Avatar from '../ui/Avatar'
@@ -9,8 +9,9 @@ import { MAX_COMMENT_LENGTH, ME_KEY, addComment, deleteComment, editComment, per
 import { timeAgo } from '../../lib/format'
 import { useReport } from '../../lib/reportContext'
 import { toast } from '../../lib/toast'
+import { ReplyTag, ReplyingBanner } from './CommentReply'
 
-function CommentForm({ initial = '', placeholder, submitLabel, onSubmit, onCancel, autoFocus = false }) {
+function CommentForm({ initial = '', placeholder, submitLabel, onSubmit, onCancel, autoFocus = false, inputRef }) {
   const [text, setText] = useState(initial)
   const valid = text.trim().length > 0 && text.length <= MAX_COMMENT_LENGTH
 
@@ -30,6 +31,7 @@ function CommentForm({ initial = '', placeholder, submitLabel, onSubmit, onCance
       <label className="flex-1">
         <span className="sr-only">{placeholder}</span>
         <input
+          ref={inputRef}
           autoFocus={autoFocus}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -56,7 +58,7 @@ function CommentForm({ initial = '', placeholder, submitLabel, onSubmit, onCance
   )
 }
 
-function Comment({ postId, postAuthor, comment, now }) {
+function Comment({ postId, postAuthor, comment, now, onReply }) {
   const { reportContent } = useReport()
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -77,7 +79,14 @@ function Comment({ postId, postAuthor, comment, now }) {
   ].filter(Boolean)
 
   return (
-    <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex gap-2.5">
+    <motion.li
+      id={`comment-${comment.id}`}
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      className={`flex gap-2.5 rounded-2xl ${comment.replyTo ? 'ml-8' : ''}`}
+    >
       <ProfileLink person={author} aria-label={`Profil de ${author.name}`}>
         <Avatar person={author} size="h-8 w-8" />
       </ProfileLink>
@@ -96,13 +105,19 @@ function Comment({ postId, postAuthor, comment, now }) {
         />
       ) : (
         <div className="min-w-0 flex-1">
+          <ReplyTag replyTo={comment.replyTo} />
           <div className="inline-block max-w-full rounded-2xl bg-surface-strong px-3.5 py-2">
             <ProfileLink person={author} className="block text-sm font-semibold text-fg hover:underline">{author.name}</ProfileLink>
             <p className="whitespace-pre-line break-words text-sm text-fg">{comment.text}</p>
           </div>
-          <p className="mt-0.5 px-2 text-[11px] text-muted">
-            {timeAgo(comment.createdAt, now)}
-            {comment.editedAt && ' · modifié'}
+          <p className="mt-0.5 flex items-center gap-2 px-2 text-[11px] text-muted">
+            <span>
+              {timeAgo(comment.createdAt, now)}
+              {comment.editedAt && ' · modifié'}
+            </span>
+            <button type="button" onClick={() => onReply(comment)} className="font-semibold hover:text-primary">
+              Répondre
+            </button>
           </p>
         </div>
       )}
@@ -123,23 +138,39 @@ function Comment({ postId, postAuthor, comment, now }) {
 
 export default function Comments({ post, now }) {
   const me = person(ME_KEY)
+  const [replyTo, setReplyTo] = useState(null) // commentaire auquel on répond
+  const input = useRef(null)
+  const reply = (c) => {
+    setReplyTo(c)
+    input.current?.focus()
+  }
+  // L'original a pu être supprimé entre-temps.
+  const target = replyTo && post.comments.find((c) => c.id === replyTo.id)
   return (
     <div className="mt-3 space-y-3 border-t border-line pt-3">
       {post.comments.length > 0 && (
         <ul className="space-y-3">
           {post.comments.map((c) => (
-            <Comment key={c.id} postId={post.id} postAuthor={post.author} comment={c} now={now} />
+            <Comment key={c.id} postId={post.id} postAuthor={post.author} comment={c} now={now} onReply={reply} />
           ))}
         </ul>
       )}
-      <div className="flex items-center gap-2.5">
-        <Avatar person={me} size="h-8 w-8" />
-        <CommentForm
-          autoFocus
-          placeholder="Écrire un commentaire…"
-          submitLabel="Publier le commentaire"
-          onSubmit={(t) => addComment(post.id, t)}
-        />
+      <div>
+        <ReplyingBanner comment={target} onCancel={() => setReplyTo(null)} />
+        <div className="flex items-center gap-2.5">
+          <Avatar person={me} size="h-8 w-8" />
+          <CommentForm
+            autoFocus
+            inputRef={input}
+            placeholder={target ? `Répondre à ${target.author === ME_KEY ? 'vous-même' : person(target.author).first}…` : 'Écrire un commentaire…'}
+            submitLabel={target ? 'Publier la réponse' : 'Publier le commentaire'}
+            onSubmit={(t) => {
+              addComment(post.id, t, target?.id ?? null)
+              setReplyTo(null)
+            }}
+            onCancel={target ? () => setReplyTo(null) : undefined}
+          />
+        </div>
       </div>
     </div>
   )

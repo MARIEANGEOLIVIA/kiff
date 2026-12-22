@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 /*
  * Kiff database schema (PostgreSQL / Neon).
@@ -46,6 +46,8 @@ export const users = pgTable('users', {
   visibility: jsonb().$type<ProfileVisibility>().notNull().default(DEFAULT_VISIBILITY),
   // Last time the member opened their notifications: newer ones are unread.
   notificationsSeenAt: timestamp('notifications_seen_at', { withTimezone: true }),
+  // « Tout supprimer » : notifications up to this date are hidden.
+  notificationsClearedAt: timestamp('notifications_cleared_at', { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -128,6 +130,9 @@ export const comments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     text: text().notNull(),
+    // Reply to someone's comment: the comment (gone if deleted) and its author (kept to show « en réponse à »).
+    replyToId: uuid('reply_to_id').references((): AnyPgColumn => comments.id, { onDelete: 'set null' }),
+    replyToAuthorId: uuid('reply_to_author_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     editedAt: timestamp('edited_at', { withTimezone: true }),
   },
@@ -263,6 +268,9 @@ export const loopComments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     text: text().notNull(),
+    // Reply to someone's comment: the comment (gone if deleted) and its author (kept to show « en réponse à »).
+    replyToId: uuid('reply_to_id').references((): AnyPgColumn => loopComments.id, { onDelete: 'set null' }),
+    replyToAuthorId: uuid('reply_to_author_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
   (t) => [index('loop_comments_loop_idx').on(t.loopId, t.createdAt)],
@@ -378,6 +386,10 @@ export const messages = pgTable(
     // Voice note: file URL and length in seconds.
     audio: text(),
     audioSeconds: integer('audio_seconds'),
+    // Sticker: id of one of the front's built-in stickers (drawn by the front, nothing stored as a file),
+    // or "custom" with the image of a member's own sticker in sticker_url.
+    sticker: text(),
+    stickerUrl: text('sticker_url'),
     story: jsonb().$type<StoryRef>(),
     call: jsonb().$type<CallLog>(),
     createdAt: createdAt(),
@@ -387,6 +399,38 @@ export const messages = pgTable(
     index('messages_pair_idx').on(t.senderId, t.recipientId, t.createdAt),
     index('messages_unread_idx').on(t.recipientId, t.readAt),
   ],
+);
+
+/**
+ * What a member chose for one notification (notifications are derived, see NotificationsService):
+ * read true/false overrides notifications_seen_at, dismissed hides it.
+ */
+export const notificationStates = pgTable(
+  'notification_states',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    notificationId: text('notification_id').notNull(),
+    read: boolean(),
+    dismissed: boolean().notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.notificationId] })],
+);
+
+/** A member's own stickers (made from their photos), shown in « Mes stickers ». */
+export const customStickers = pgTable(
+  'custom_stickers',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    url: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('custom_stickers_owner_idx').on(t.ownerId, t.createdAt)],
 );
 
 export type UserRow = typeof users.$inferSelect;

@@ -81,8 +81,9 @@ function mergeItems(a, b) {
   return [...byId.values()].sort((x, y) => x.createdAt - y.createdAt)
 }
 
-export async function sendMessage(userId, { text = '', photo = null, audio = null, audioSeconds = null }) {
-  const message = await apiPost(`/messages/${userId}`, { text, photo, audio, audioSeconds })
+export async function sendMessage(userId, { text = '', photo = null, audio = null, audioSeconds = null, sticker = null, customStickerId = null }) {
+  const body = customStickerId ? { customStickerId } : sticker ? { sticker } : { text, photo, audio, audioSeconds }
+  const message = await apiPost(`/messages/${userId}`, body)
   receive(message)
   return message
 }

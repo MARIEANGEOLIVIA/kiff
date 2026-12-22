@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, inArray, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
-import { type Person, personColumns, toPerson } from '../common/person.js';
+import { type Person, peopleById, personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
 import { loopComments, loopLikes, loops, loopSaves, media, users } from '../db/schema.js';
@@ -11,7 +11,11 @@ import { RelationsService } from '../social/relations.service.js';
 
 type LoopRow = typeof loops.$inferSelect;
 
-const toLoopComment = (c: typeof loopComments.$inferSelect, author: Person) => ({ id: c.id, author, text: c.text, createdAt: c.createdAt });
+const toLoopComment = (c: typeof loopComments.$inferSelect, author: Person, people: Map<string, Person>) => {
+  const replyAuthor = c.replyToAuthorId ? people.get(c.replyToAuthorId) : undefined;
+  // « En réponse à » : id null once the original message is deleted.
+  return { id: c.id, author, text: c.text, replyTo: replyAuthor ? { id: c.replyToId, author: replyAuthor } : null, createdAt: c.createdAt };
+};
 
 @Injectable()
 export class LoopsService {
@@ -114,14 +118,30 @@ export class LoopsService {
       .innerJoin(users, eq(users.id, loopComments.authorId))
       .where(and(eq(loopComments.loopId, loopId), hidden.length ? notInArray(loopComments.authorId, hidden) : undefined))
       .orderBy(asc(loopComments.createdAt), asc(loopComments.id));
-    return rows.map((r) => toLoopComment(r.comment, toPerson(r.author)));
+    const replied = await peopleById(
+      this.db,
+      rows.map((r) => r.comment.replyToAuthorId),
+    );
+    return rows.map((r) => toLoopComment(r.comment, toPerson(r.author), replied));
   }
 
-  async addComment(authorId: string, loopId: string, text: string) {
+  async addComment(authorId: string, loopId: string, text: string, replyToId?: string | null) {
     await this.visible(authorId, loopId);
-    const [c] = await this.db.insert(loopComments).values({ loopId, authorId, text }).returning();
-    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
-    return toLoopComment(c!, toPerson(author!));
+    let parent: { id: string; authorId: string } | undefined;
+    if (replyToId) {
+      [parent] = await this.db
+        .select({ id: loopComments.id, authorId: loopComments.authorId })
+        .from(loopComments)
+        .where(and(eq(loopComments.id, replyToId), eq(loopComments.loopId, loopId)))
+        .limit(1);
+      if (!parent) throw new NotFoundException('Commentaire introuvable.');
+    }
+    const [c] = await this.db
+      .insert(loopComments)
+      .values({ loopId, authorId, text, replyToId: parent?.id ?? null, replyToAuthorId: parent?.authorId ?? null })
+      .returning();
+    const people = await peopleById(this.db, [authorId, parent?.authorId]);
+    return toLoopComment(c!, people.get(authorId)!, people);
   }
 
   /** The comment's author or the loop's author may delete it. */

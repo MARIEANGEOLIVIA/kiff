@@ -117,15 +117,19 @@ function frameSize(bitmap, rot, ratio, side) {
 }
 
 /** Dessine la photo tournée, retournée, zoomée et décalée dans un cadre w×h (sans filtre ni texte). */
-function drawGeometry(ctx, bitmap, w, h, { rot, flip, zoom, pan }, ow, oh) {
+function drawGeometry(ctx, bitmap, w, h, { rot, flip, zoom, pan }, ow, oh, transparent = false) {
   const scale = Math.max(w / ow, h / oh) * zoom
   const dw = ow * scale
   const dh = oh * scale
   const cx = w / 2 + (pan.x * (dw - w)) / 2
   const cy = h / 2 + (pan.y * (dh - h)) / 2
   ctx.save()
-  ctx.fillStyle = '#000'
-  ctx.fillRect(0, 0, w, h)
+  // Fond noir, sauf pour un sticker : la transparence d'un PNG est gardée.
+  if (transparent) ctx.clearRect(0, 0, w, h)
+  else {
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, w, h)
+  }
   ctx.translate(cx, cy)
   if (flip) ctx.scale(-1, 1) // miroir horizontal à l'écran, quelle que soit la rotation
   ctx.rotate((rot * Math.PI) / 180)
@@ -169,7 +173,7 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
  * rotation, miroir, filtres, luminosité/contraste/saturation et texte déplaçable.
  * `onDone(dataUrl)` reçoit l'image finale ; `onCancel()` ferme sans rien publier.
  */
-export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modifier la photo', confirmLabel = 'Valider', onDone, onCancel }) {
+export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modifier la photo', confirmLabel = 'Valider', transparent = false, onDone, onCancel }) {
   const [bitmap, setBitmap] = useState(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('crop')
@@ -234,8 +238,8 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
     const c = canvas.current
     c.width = w
     c.height = h
-    drawGeometry(c.getContext('2d'), bitmap, w, h, geo, ow, oh)
-  }, [bitmap, geo, ratioValue])
+    drawGeometry(c.getContext('2d'), bitmap, w, h, geo, ow, oh, transparent)
+  }, [bitmap, geo, ratioValue, transparent])
 
   const values = filterValues(filter, adjust)
   const fit = size && box ? Math.min(box.w / size.w, box.h / size.h) : 0
@@ -293,11 +297,12 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
       out.width = w
       out.height = h
       const ctx = out.getContext('2d', { willReadFrequently: true })
-      drawGeometry(ctx, bitmap, w, h, geo, ow, oh)
+      drawGeometry(ctx, bitmap, w, h, geo, ow, oh, transparent)
       applyFilters(ctx, w, h, values)
       drawText(ctx, w, h, text)
       const webp = out.toDataURL('image/webp', 0.85)
-      onDone(webp.startsWith('data:image/webp') ? webp : out.toDataURL('image/jpeg', 0.85))
+      // Sans WebP (Safari ancien) : PNG pour garder la transparence d'un sticker, JPEG sinon.
+      onDone(webp.startsWith('data:image/webp') ? webp : transparent ? out.toDataURL('image/png') : out.toDataURL('image/jpeg', 0.85))
     } catch (err) {
       setError(err.message || 'Impossible d’enregistrer la photo.')
       setBusy(false)
@@ -356,7 +361,11 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
               ref={canvas}
               onPointerDown={(e) => onPointerDown(e, 'image')}
               className="h-full w-full cursor-grab active:cursor-grabbing"
-              style={{ filter: cssFilter(values) }}
+              style={{
+                filter: cssFilter(values),
+                // Damier sous un sticker : montre les zones transparentes.
+                background: transparent ? 'repeating-conic-gradient(#3a3a3a 0% 25%, #262626 0% 50%) 0 0 / 20px 20px' : undefined,
+              }}
             />
             {text.value.trim() && (
               <span

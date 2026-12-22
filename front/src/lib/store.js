@@ -106,7 +106,16 @@ function remember(people, p) {
   return p.id
 }
 
-const toComment = (people, c) => ({ id: c.id, author: remember(people, c.author), text: c.text, createdAt: ms(c.createdAt), editedAt: ms(c.editedAt) })
+/** « En réponse à » d'un commentaire : { id (null si l'original est supprimé), author } ou null. */
+const toReplyTo = (people, r) => (r ? { id: r.id, author: remember(people, r.author) } : null)
+const toComment = (people, c) => ({
+  id: c.id,
+  author: remember(people, c.author),
+  text: c.text,
+  replyTo: toReplyTo(people, c.replyTo),
+  createdAt: ms(c.createdAt),
+  editedAt: ms(c.editedAt),
+})
 
 const toPost = (people, p) => ({
   id: p.id,
@@ -308,9 +317,10 @@ export async function react(id, type) {
 
 /* ---------- Commentaires ---------- */
 
-export async function addComment(postId, text) {
+/** `replyToId` : commentaire auquel on répond (même publication). */
+export async function addComment(postId, text, replyToId = null) {
   try {
-    const c = await apiPost(`/posts/${postId}/comments`, { text: text.trim() })
+    const c = await apiPost(`/posts/${postId}/comments`, { text: text.trim(), replyToId })
     withPeople((people) => mapPosts(state, (p) => (p.id === postId ? { ...p, comments: [...p.comments, toComment(people, c)] } : p)))
   } catch (err) {
     failed(err)
@@ -461,15 +471,15 @@ export async function loadSavedLoops() {
 export async function fetchLoopComments(id) {
   const list = await apiGet(`/loops/${id}/comments`)
   const people = { ...state.people }
-  const comments = list.map((c) => ({ id: c.id, author: remember(people, c.author), text: c.text, createdAt: ms(c.createdAt) }))
+  const comments = list.map((c) => ({ id: c.id, author: remember(people, c.author), text: c.text, replyTo: toReplyTo(people, c.replyTo), createdAt: ms(c.createdAt) }))
   set({ people })
   return comments
 }
 
-export async function addLoopComment(id, text) {
-  const c = await apiPost(`/loops/${id}/comments`, { text: text.trim() })
+export async function addLoopComment(id, text, replyToId = null) {
+  const c = await apiPost(`/loops/${id}/comments`, { text: text.trim(), replyToId })
   const people = { ...state.people }
-  const comment = { id: c.id, author: remember(people, c.author), text: c.text, createdAt: ms(c.createdAt) }
+  const comment = { id: c.id, author: remember(people, c.author), text: c.text, replyTo: toReplyTo(people, c.replyTo), createdAt: ms(c.createdAt) }
   set({ people })
   updateLoop(id, (l) => ({ ...l, comments: (l.comments ?? 0) + 1 }))
   return comment
