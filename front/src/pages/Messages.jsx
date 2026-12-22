@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, Ban, Check, CheckCheck, Copy, CornerUpLeft, ImagePlus, MoreHorizontal, Pencil, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send,
+  ArrowLeft, Ban, Check, CheckCheck, Copy, CornerUpLeft, ImagePlus, Pencil, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Send,
   Info, Sticker as StickerIcon, Trash2, Users, Video, X,
 } from 'lucide-react'
 import PageHeader, { Empty } from '../components/app/PageHeader'
@@ -10,7 +10,6 @@ import Avatar from '../components/ui/Avatar'
 import ProfileLink from '../components/ui/ProfileLink'
 import KiffLoader from '../components/ui/KiffLoader'
 import Lightbox from '../components/ui/Lightbox'
-import Menu from '../components/ui/Menu'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { useCall } from '../lib/callContext'
 import { MAX_MESSAGE_LENGTH, deleteMessage, editMessage, loadConversations, loadThread, sendMessage, setOpenThread, useMessages } from '../lib/messages'
@@ -18,6 +17,7 @@ import {
   deleteGroupMessage, editGroupMessage, loadGroup, loadGroupThread, loadGroups, sendGroupMessage, setOpenGroup, useGroups,
 } from '../lib/groups'
 import GroupInfo, { GroupAvatar } from '../components/messages/GroupInfo'
+import MessageActions from '../components/messages/MessageActions'
 import { ME_KEY, person, uploadIfNeeded, useDemo } from '../lib/store'
 import { ACCEPTED_IMAGES, compressImage } from '../lib/images'
 import { apiUpload } from '../lib/api'
@@ -232,6 +232,49 @@ function jumpToMessage(id) {
   el.animate([{ backgroundColor: 'color-mix(in oklab, var(--color-primary) 18%, transparent)' }, { backgroundColor: 'transparent' }], { duration: 1600, easing: 'ease-out' })
 }
 
+/**
+ * Appui long (tactile) : ouvre les options du message comme sur les messageries mobiles.
+ * Le clic qui suit l'appui est absorbé, pour ne pas ouvrir aussi la photo ou lancer la note vocale.
+ */
+function useLongPress(onLongPress, delay = 450) {
+  const timer = useRef(null)
+  const start = useRef(null)
+  const fired = useRef(false)
+  const clear = () => {
+    clearTimeout(timer.current)
+    timer.current = null
+  }
+  return {
+    onPointerDown: (e) => {
+      if (e.pointerType === 'mouse') return
+      fired.current = false
+      start.current = { x: e.clientX, y: e.clientY }
+      clear()
+      timer.current = setTimeout(() => {
+        fired.current = true
+        navigator.vibrate?.(12)
+        onLongPress()
+      }, delay)
+    },
+    onPointerMove: (e) => {
+      if (timer.current && start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) clear()
+    },
+    onPointerUp: clear,
+    onPointerCancel: clear,
+    onPointerLeave: clear,
+    onContextMenu: (e) => {
+      e.preventDefault()
+      if (!fired.current) onLongPress()
+    },
+    onClickCapture: (e) => {
+      if (!fired.current) return
+      fired.current = false
+      e.stopPropagation()
+      e.preventDefault()
+    },
+  }
+}
+
 /** Citation du message auquel celui-ci répond (en haut de la bulle). */
 function ReplyQuote({ quote, mine, nameOf }) {
   return (
@@ -255,6 +298,9 @@ function ReplyQuote({ quote, mine, nameOf }) {
  * avec le nom et la photo de l'auteur au-dessus des messages des autres, sans « Supprimer pour moi » ni accusé de lecture.
  */
 function Bubble({ m, mine, nameOf, group = null, onPhoto, onReply, onEdit, onDelete }) {
+  const [menu, setMenu] = useState(false)
+  const press = useLongPress(() => setMenu(true))
+  const closeMenu = useCallback(() => setMenu(false), [])
   if (m.kind === 'system') {
     return (
       <li className="flex justify-center py-1">
@@ -298,6 +344,26 @@ function Bubble({ m, mine, nameOf, group = null, onPhoto, onReply, onEdit, onDel
       {group && !mine && (
         <span className="w-8 shrink-0 self-end">{group.author && <Avatar person={group.author} size="h-8 w-8" />}</span>
       )}
+      <div
+        {...(actions.length ? press : {})}
+        onClick={(e) => {
+          if (!actions.length || e.target.closest('button, a, input, audio')) return
+          setMenu(true)
+        }}
+        onKeyDown={(e) => {
+          if (actions.length && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            setMenu(true)
+          }
+        }}
+        role={actions.length ? 'button' : undefined}
+        tabIndex={actions.length ? 0 : undefined}
+        aria-haspopup={actions.length ? 'dialog' : undefined}
+        aria-label={actions.length ? 'Options du message' : undefined}
+        className={`min-w-0 rounded-2xl outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-primary/50 [-webkit-touch-callout:none] [@media(hover:none)]:select-none ${
+          actions.length ? 'cursor-pointer' : ''
+        } ${menu ? 'scale-[0.97]' : ''}`}
+      >
       {m.deleted ? (
         <div className="flex items-center gap-1.5 rounded-2xl border border-line px-3.5 py-2 text-sm italic text-muted">
           <Ban size={14} /> {mine ? 'Vous avez supprimé ce message' : 'Message supprimé'}
@@ -327,11 +393,9 @@ function Bubble({ m, mine, nameOf, group = null, onPhoto, onReply, onEdit, onDel
         {m.text && <p className={`whitespace-pre-wrap break-words py-2 ${m.replyTo ? 'px-2.5' : 'px-3.5'}`}>{m.text}</p>}
       </div>
       )}
-      {/* Actions : au survol sur ordinateur, toujours visibles sur écran tactile. */}
-      <div className="shrink-0 transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
-        {actions.length > 0 && <Menu label="Actions du message" icon={MoreHorizontal} buttonClassName="h-8 w-8" align={mine ? 'right' : 'left'} direction="up" items={actions} />}
       </div>
       </div>
+      <MessageActions open={menu} onClose={closeMenu} preview={snippet(m)} time={timeFmt.format(m.createdAt)} mine={mine} actions={actions} />
       <span className={`mt-0.5 flex items-center gap-1 px-1 text-[11px] text-muted ${group && !mine ? 'ml-9' : ''}`}>
         {timeFmt.format(m.createdAt)}
         {m.editedAt && !m.deleted && ' · modifié'}
