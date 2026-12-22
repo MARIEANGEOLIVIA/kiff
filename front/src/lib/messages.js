@@ -87,6 +87,13 @@ export async function sendMessage(userId, { text = '', photo = null, audio = nul
   return message
 }
 
+/** Réponse ou réaction à la story d'un ami : elle part dans sa messagerie, avec la photo de la story. */
+export async function replyToStory(storyId, { text, reaction }) {
+  const message = await apiPost(`/stories/${storyId}/reply`, reaction ? { reaction } : { text })
+  receive(message)
+  return message
+}
+
 export async function markRead(userId) {
   const conv = state.conversations.find((c) => c.person.id === userId)
   const thread = state.threads[userId]

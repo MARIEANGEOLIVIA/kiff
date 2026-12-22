@@ -54,6 +54,7 @@ function preview(m) {
   if (!m) return ''
   const prefix = m.from === ME_KEY ? 'Vous : ' : ''
   if (m.kind === 'call') return callText(m)
+  if (m.story) return `${prefix}${m.story.reaction ? `${m.text} à une story` : `Story : ${m.text}`}`
   if (m.audio && !m.text) return `${prefix}🎤 Note vocale`
   if (m.photo && !m.text) return `${prefix}📷 Photo`
   return prefix + m.text
@@ -148,6 +149,22 @@ function Receipt({ read }) {
   return read ? <CheckCheck size={15} strokeWidth={2.5} className="text-primary" aria-label="Lu" /> : <Check size={15} aria-label="Envoyé" />
 }
 
+/** Story à laquelle le message répond : vignette + légende (la photo peut avoir disparu avec la story). */
+function StoryRef({ story, mine }) {
+  const [broken, setBroken] = useState(false)
+  const label = story.reaction ? (mine ? 'Vous avez réagi à sa story' : 'A réagi à votre story') : mine ? 'Vous avez répondu à sa story' : 'A répondu à votre story'
+  return (
+    <div className={`mb-1 flex max-w-[80%] flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
+      <span className="px-1 text-[11px] text-muted">{label}</span>
+      {broken ? (
+        <span className="rounded-xl border border-dashed border-line px-3 py-2 text-xs text-muted">Story expirée</span>
+      ) : (
+        <img src={story.photo} alt="Story" loading="lazy" onError={() => setBroken(true)} className="h-36 w-24 rounded-xl border border-line object-cover opacity-90" />
+      )}
+    </div>
+  )
+}
+
 function Bubble({ m, mine, onPhoto }) {
   if (m.kind === 'call') {
     const missed = m.call.status !== 'ended'
@@ -162,6 +179,11 @@ function Bubble({ m, mine, onPhoto }) {
   }
   return (
     <li className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+      {m.story && <StoryRef story={m.story} mine={mine} />}
+      {m.story?.reaction ? (
+        // Réaction à une story : grand emoji, sans bulle.
+        <span className="px-1 text-5xl leading-none" role="img" aria-label={`Réaction ${m.text}`}>{m.text}</span>
+      ) : (
       <div
         className={`max-w-[80%] overflow-hidden rounded-2xl text-[15px] leading-snug ${
           mine ? 'rounded-br-md bg-primary text-on-primary' : 'rounded-bl-md bg-surface-strong text-fg'
@@ -175,6 +197,7 @@ function Bubble({ m, mine, onPhoto }) {
         {m.audio && <VoicePlayer src={m.audio} seconds={m.audioSeconds} mine={mine} />}
         {m.text && <p className="whitespace-pre-wrap break-words px-3.5 py-2">{m.text}</p>}
       </div>
+      )}
       <span className="mt-0.5 flex items-center gap-1 px-1 text-[11px] text-muted">
         {timeFmt.format(m.createdAt)}
         {mine && <Receipt read={!!m.readAt} />}

@@ -322,15 +322,32 @@ export default function AppShell() {
         </aside>
       </div>
 
-      <nav aria-label="Navigation mobile" className="app-bar fixed inset-x-0 bottom-0 z-30 flex justify-around border-t py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav aria-label="Navigation mobile" className="app-bar fixed inset-x-0 bottom-0 z-30 flex justify-around border-t px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         {NAV.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
-            className={({ isActive }) => `relative flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] ${isActive ? 'text-primary' : 'text-muted'}`}
+            className={({ isActive }) =>
+              `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-0.5 text-[11px] transition-colors ${isActive ? 'font-bold text-primary' : 'font-medium text-muted/80 hover:text-fg'}`
+            }
           >
-            <Icon size={22} /> {label}
-            {badge(to) > 0 && <span className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-red-500" />}
+            {({ isActive }) => (
+              <>
+                {/* Onglet actif : pastille colorée derrière l'icône (elle glisse d'un onglet à l'autre). */}
+                <span className="relative grid h-8 w-14 place-items-center">
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-nav-pill"
+                      transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                      className="absolute inset-0 rounded-full bg-primary/15"
+                    />
+                  )}
+                  <Icon size={22} strokeWidth={isActive ? 2.6 : 1.9} className="relative" />
+                  {badge(to) > 0 && <span className="absolute right-2.5 top-0.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-bg" />}
+                </span>
+                <span className="max-w-full truncate">{label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

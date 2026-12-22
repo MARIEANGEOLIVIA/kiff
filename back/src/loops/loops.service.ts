@@ -6,6 +6,7 @@ import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
 import { loopComments, loopLikes, loops, loopSaves, media, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
+import type { VideoEdit } from '../media/storage.service.js';
 import { RelationsService } from '../social/relations.service.js';
 
 type LoopRow = typeof loops.$inferSelect;
@@ -41,7 +42,7 @@ export class LoopsService {
     return { items: await this.hydrate(viewerId, page), nextCursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null };
   }
 
-  async create(authorId: string, input: { kind: 'video' | 'image'; src: string; caption: string; sound?: string }) {
+  async create(authorId: string, input: { kind: 'video' | 'image'; src: string; caption: string; sound?: string; edit?: VideoEdit }) {
     // The file must be the author's own upload of the right kind (demo images aside).
     const [file] = await this.db
       .select({ mime: media.mime })
@@ -52,10 +53,12 @@ export class LoopsService {
     if (!isDemoImage && (!file || !file.mime.startsWith(`${input.kind}/`))) {
       throw new BadRequestException(input.kind === 'video' ? 'Importez d’abord la vidéo (POST /media).' : 'Importez d’abord la photo (POST /media).');
     }
+    // Edits (trim, speed, filter...) become a transformed version of the upload, made by Cloudinary.
+    const src = input.kind === 'video' && input.edit ? await this.mediaService.editVideo(authorId, input.src, input.edit) : input.src;
     const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
     const [loop] = await this.db
       .insert(loops)
-      .values({ authorId, kind: input.kind, src: input.src, caption: input.caption, sound: input.sound || `Son original · ${author!.firstName}` })
+      .values({ authorId, kind: input.kind, src, caption: input.caption, sound: input.sound || `Son original · ${author!.firstName}` })
       .returning();
     const [item] = await this.hydrate(authorId, [loop!]);
     return item;

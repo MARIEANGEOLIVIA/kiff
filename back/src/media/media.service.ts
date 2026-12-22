@@ -5,7 +5,12 @@ import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/database.js';
 import { media } from '../db/schema.js';
 import { asAudio, detectFileType } from './file-type.js';
-import { StorageService } from './storage.service.js';
+import { StorageService, VIDEO_TRANSFORMATION, type VideoEdit } from './storage.service.js';
+
+/** URL of the uploaded video an edited version was made from (the steps before the H.264 conversion removed). */
+export function uneditedUrl(url: string) {
+  return url.replace(new RegExp(`/video/upload/(?:[^/]+/)+?(${VIDEO_TRANSFORMATION}/)`), '/video/upload/$1');
+}
 
 /** Cloudinary free plan: 10 MB per image, 100 MB per video. */
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -57,12 +62,24 @@ export class MediaService {
     return { id: row!.id, url, kind: type.kind, mime: type.mime, size: file.size };
   }
 
+  /** Edited version of the owner's uploaded video (see StorageService.editVideo). */
+  async editVideo(ownerId: string, url: string, edit: VideoEdit): Promise<string> {
+    const [row] = await this.db
+      .select({ key: media.key })
+      .from(media)
+      .where(and(eq(media.ownerId, ownerId), eq(media.url, url)))
+      .limit(1);
+    if (!row) throw new BadRequestException('Importez d’abord la vidéo (POST /media).');
+    return this.storage.editVideo(row.key, url, edit);
+  }
+
   /**
    * Deletes files the owner no longer uses (deleted post, replaced photo...). Only the owner's own uploads
    * are touched; demo images and other people's files are ignored. Failures are logged, never thrown.
    */
   async release(ownerId: string, urls: (string | null | undefined)[]): Promise<void> {
-    const list = [...new Set(urls.filter((u): u is string => Boolean(u)))];
+    // An edited video is stored under the URL of its original upload.
+    const list = [...new Set(urls.filter((u): u is string => Boolean(u)).map(uneditedUrl))];
     if (!list.length) return;
     try {
       const rows = await this.db

@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle
 import { personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
-import { type CallLog, type MessageRow, messages, users } from '../db/schema.js';
+import { type CallLog, type MessageRow, type StoryRef, messages, users } from '../db/schema.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { RelationsService } from '../social/relations.service.js';
 
@@ -22,6 +22,7 @@ export function toMessage(m: MessageRow) {
     photo: m.photo,
     audio: m.audio,
     audioSeconds: m.audioSeconds,
+    story: m.story,
     call: m.call,
     createdAt: m.createdAt,
     readAt: m.readAt,
@@ -111,7 +112,7 @@ export class MessagesService {
     };
   }
 
-  async send(userId: string, otherId: string, body: { text: string; photo?: string | null; audio?: string | null; audioSeconds?: number | null }) {
+  async send(userId: string, otherId: string, body: { text: string; photo?: string | null; audio?: string | null; audioSeconds?: number | null; story?: StoryRef | null }) {
     const text = body.text.trim();
     if (!text && !body.photo && !body.audio) throw new BadRequestException('Le message est vide.');
     await this.assertCanTalk(userId, otherId);
@@ -124,6 +125,7 @@ export class MessagesService {
         photo: body.photo ?? null,
         audio: body.audio ?? null,
         audioSeconds: body.audio ? (body.audioSeconds ?? null) : null,
+        story: body.story ?? null,
       })
       .returning();
     return this.deliver(row!);

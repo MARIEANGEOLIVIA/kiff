@@ -1,16 +1,114 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, SendHorizontal, Trash2, X } from 'lucide-react'
 import KiffLoader from '../ui/KiffLoader'
 import Avatar from '../ui/Avatar'
 import ConfirmDialog from '../ui/ConfirmDialog'
+import MediaEditor from '../ui/MediaEditor'
 import { ME_KEY, activeStories, addStory, deleteStory, markStorySeen, person, useDemo } from '../../lib/store'
-import { ACCEPTED_IMAGES, compressImage } from '../../lib/images'
+import { ACCEPTED_IMAGES } from '../../lib/images'
 import { timeAgo } from '../../lib/format'
 import { toast } from '../../lib/toast'
+import { replyToStory } from '../../lib/messages'
 
 const STORY_MS = 5000
+const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👏']
+
+/**
+ * Bas d'une story d'ami : réactions rapides et réponse écrite, envoyées dans sa messagerie.
+ * Tant qu'on écrit, la story est en pause.
+ */
+function ReplyBar({ story, author, onComposing }) {
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [burst, setBurst] = useState(null) // emoji qui s'envole après une réaction
+
+  const send = async (body) => {
+    if (sending) return
+    setSending(true)
+    try {
+      await replyToStory(story.id, body)
+      if (body.reaction) setBurst((b) => ({ emoji: body.reaction, key: (b?.key ?? 0) + 1 }))
+      else {
+        setText('')
+        onComposing(false)
+        document.activeElement?.blur?.()
+        toast(`Réponse envoyée à ${author.first ?? author.name}`)
+      }
+    } catch (err) {
+      toast(err.message || 'Envoi impossible.', { tone: 'error' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div
+      className="absolute inset-x-0 bottom-0 z-20 space-y-2.5 bg-gradient-to-t from-black/70 to-transparent px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-10"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+    >
+      <AnimatePresence>
+        {burst && (
+          <motion.span
+            key={burst.key}
+            initial={{ y: 0, opacity: 1, scale: 1 }}
+            animate={{ y: -220, opacity: 0, scale: 2.4 }}
+            transition={{ duration: 1.1, ease: 'easeOut' }}
+            onAnimationComplete={() => setBurst(null)}
+            className="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 text-4xl"
+            aria-hidden="true"
+          >
+            {burst.emoji}
+          </motion.span>
+        )}
+      </AnimatePresence>
+      <div className="flex justify-around" role="group" aria-label="Réagir à la story">
+        {REACTIONS.map((emoji) => (
+          <motion.button
+            key={emoji}
+            type="button"
+            whileTap={{ scale: 1.4 }}
+            disabled={sending}
+            onClick={() => send({ reaction: emoji })}
+            aria-label={`Réagir ${emoji}`}
+            className="grid h-11 w-11 place-items-center rounded-full text-2xl transition hover:bg-white/15 disabled:opacity-50"
+          >
+            {emoji}
+          </motion.button>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (text.trim()) send({ text: text.trim() })
+        }}
+        className="flex items-center gap-2"
+      >
+        <label htmlFor={`story-reply-${story.id}`} className="sr-only">Répondre à {author.name}</label>
+        <input
+          id={`story-reply-${story.id}`}
+          value={text}
+          maxLength={2000}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={() => onComposing(true)}
+          onBlur={() => !text.trim() && onComposing(false)}
+          placeholder={`Répondre à ${author.first ?? author.name}…`}
+          className="min-w-0 flex-1 rounded-full border border-white/40 bg-black/30 px-4 py-2.5 text-[15px] text-white outline-none backdrop-blur placeholder:text-white/70 focus:border-white"
+        />
+        <button
+          type="submit"
+          disabled={sending || !text.trim()}
+          aria-label="Envoyer la réponse"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-on-primary disabled:opacity-40"
+        >
+          {sending ? <KiffLoader size={16} /> : <SendHorizontal size={19} />}
+        </button>
+      </form>
+    </div>
+  )
+}
 
 /** Regroupe les stories par auteur : les miennes d'abord, puis non vues, puis vues. */
 function groupStories(stories, seen) {
@@ -29,6 +127,7 @@ function Viewer({ groups, start, now, onClose }) {
   const [i, setI] = useState(0)
   const [paused, setPaused] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [composing, setComposing] = useState(false)
   const group = groups[g]
   const story = group?.items[i]
 
@@ -54,10 +153,10 @@ function Viewer({ groups, start, now, onClose }) {
   }, [story])
 
   useEffect(() => {
-    if (!story || paused || confirm) return undefined
+    if (!story || paused || confirm || composing) return undefined
     const t = setTimeout(next, STORY_MS)
     return () => clearTimeout(t)
-  }, [story, paused, confirm, next])
+  }, [story, paused, confirm, composing, next])
 
   const nextRef = useRef(next)
   const prevRef = useRef(prev)
@@ -68,6 +167,8 @@ function Viewer({ groups, start, now, onClose }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose()
+      // Pendant la saisie d'une réponse, les flèches déplacent le curseur, pas la story.
+      if (e.target instanceof HTMLInputElement) return
       if (e.key === 'ArrowRight') nextRef.current()
       if (e.key === 'ArrowLeft') prevRef.current()
     }
@@ -161,13 +262,15 @@ function Viewer({ groups, start, now, onClose }) {
           </button>
         </div>
 
-        {/* Zones de navigation */}
-        <button type="button" aria-label="Story précédente" onClick={prev} className="absolute bottom-0 left-0 top-20 w-1/3 outline-none">
+        {/* Zones de navigation (au-dessus de la barre de réponse pour une story d'ami) */}
+        <button type="button" aria-label="Story précédente" onClick={prev} className={`absolute left-0 top-20 w-1/3 outline-none ${mine ? 'bottom-0' : 'bottom-36'}`}>
           <ChevronLeft className="ml-2 hidden text-white/70 sm:block" />
         </button>
-        <button type="button" aria-label="Story suivante" onClick={next} className="absolute bottom-0 right-0 top-20 flex w-1/3 justify-end outline-none">
+        <button type="button" aria-label="Story suivante" onClick={next} className={`absolute right-0 top-20 flex w-1/3 justify-end outline-none ${mine ? 'bottom-0' : 'bottom-36'}`}>
           <ChevronRight className="mr-2 hidden self-center text-white/70 sm:block" />
         </button>
+
+        {!mine && <ReplyBar key={story.id} story={story} author={author} onComposing={setComposing} />}
       </div>
 
       <ConfirmDialog
@@ -199,11 +302,14 @@ export default function Stories({ now }) {
   const fileInput = useRef(null)
   const me = person(ME_KEY)
 
-  const onFile = async (file) => {
-    if (!file) return
+  const [editing, setEditing] = useState(null) // photo choisie, en cours de retouche avant publication
+  const cancelEdit = useCallback(() => setEditing(null), [])
+
+  const publish = async (photo) => {
+    setEditing(null)
     setBusy(true)
     try {
-      await addStory(await compressImage(file, 1080))
+      await addStory(photo)
       toast('Story publiée pour 24 h')
     } catch (err) {
       toast(err.message, { tone: 'error' })
@@ -248,7 +354,8 @@ export default function Stories({ now }) {
             accept={ACCEPTED_IMAGES}
             hidden
             onChange={(e) => {
-              onFile(e.target.files?.[0])
+              const file = e.target.files?.[0]
+              if (file) setEditing(file)
               e.target.value = ''
             }}
           />
@@ -272,6 +379,9 @@ export default function Stories({ now }) {
           })}
       </div>
       <AnimatePresence>{viewing && <Viewer groups={viewing.groups} start={viewing.start} now={now} onClose={close} />}</AnimatePresence>
+      <AnimatePresence>
+        {editing && <MediaEditor file={editing} defaultRatio="9:16" title="Votre story" confirmLabel="Publier" onDone={publish} onCancel={cancelEdit} />}
+      </AnimatePresence>
     </>
   )
 }

@@ -13,6 +13,48 @@ export const CLOUDINARY_DELIVERY = 'https://res.cloudinary.com';
 /** Videos are delivered as H.264 MP4 (plays in every browser), with automatic quality. */
 export const VIDEO_TRANSFORMATION = 'vc_h264,q_auto';
 
+/** Ready-made looks for videos: Cloudinary effects (brightness, contrast and saturation from -100 to 100). */
+export const VIDEO_FILTERS = {
+  none: [],
+  vivid: ['e_saturation:40', 'e_contrast:15'],
+  bright: ['e_brightness:15', 'e_saturation:10'],
+  fade: ['e_contrast:-25', 'e_saturation:-30', 'e_brightness:10'],
+  drama: ['e_contrast:40', 'e_brightness:-10'],
+  mono: ['e_saturation:-100', 'e_contrast:15'],
+} as const;
+
+/** Changes made to a video before it is posted. Times are in seconds of the original video. */
+export interface VideoEdit {
+  start?: number;
+  end?: number;
+  speed?: 0.5 | 1 | 1.5 | 2;
+  rotate?: 0 | 90 | 180 | 270;
+  flip?: boolean;
+  fill?: boolean;
+  filter?: keyof typeof VIDEO_FILTERS;
+  muted?: boolean;
+}
+
+const seconds = (n: number) => String(Math.round(n * 10) / 10);
+
+/**
+ * Cloudinary transformation for a video edit, one component per step, in this order:
+ * trim, speed, rotation, mirror, 9:16 fill, filter, sound. Empty when nothing changes.
+ */
+export function videoEditTransformation(edit: VideoEdit): string {
+  const steps: string[] = [];
+  const trim = [edit.start && edit.start > 0 ? `so_${seconds(edit.start)}` : '', edit.end !== undefined ? `eo_${seconds(edit.end)}` : ''].filter(Boolean);
+  if (trim.length) steps.push(trim.join(','));
+  // e_accelerate: 100 plays twice as fast, -50 at half speed.
+  if (edit.speed && edit.speed !== 1) steps.push(`e_accelerate:${Math.round((edit.speed - 1) * 100)}`);
+  if (edit.rotate) steps.push(`a_${edit.rotate}`);
+  if (edit.flip) steps.push('a_hflip');
+  if (edit.fill) steps.push('c_fill,ar_9:16');
+  steps.push(...VIDEO_FILTERS[edit.filter ?? 'none']);
+  if (edit.muted) steps.push('ac_none');
+  return steps.join('/');
+}
+
 /** Cloudinary signature: parameters sorted by name, joined as a=1&b=2, followed by the API secret, hashed with SHA-1. */
 export function signCloudinary(params: Record<string, string>, apiSecret: string) {
   const payload = Object.keys(params)
@@ -89,6 +131,34 @@ export class StorageService {
     }
     // Images: format (WebP/AVIF) and quality picked per browser by Cloudinary.
     return result.secure_url.replace('/image/upload/', '/image/upload/f_auto,q_auto/');
+  }
+
+  /**
+   * URL of the edited version of an uploaded video (Cloudinary only): the edit's steps come before the
+   * H.264 conversion. Cloudinary starts preparing that version in the background right away.
+   * Without Cloudinary the video cannot be edited and its URL is returned as is.
+   */
+  async editVideo(key: string, url: string, edit: VideoEdit): Promise<string> {
+    const chain = videoEditTransformation(edit);
+    const marker = `/video/upload/${VIDEO_TRANSFORMATION}/`;
+    if (!chain || !this.cloud || !url.includes(marker)) {
+      if (chain && !this.cloud) this.logger.warn('Video edits need Cloudinary: the video is posted unedited.');
+      return url;
+    }
+    const params: Record<string, string> = {
+      eager: `${chain}/${VIDEO_TRANSFORMATION}/mp4`,
+      eager_async: 'true',
+      public_id: this.publicId(key),
+      timestamp: String(Math.floor(Date.now() / 1000)),
+      type: 'upload',
+    };
+    const form = new FormData();
+    for (const [k, v] of Object.entries(params)) form.append(k, v);
+    form.append('api_key', this.cloud.apiKey);
+    form.append('signature', signCloudinary(params, this.cloud.apiSecret));
+    // Not awaited for the answer's content: if it fails, Cloudinary builds the version on the first view instead.
+    await this.call('video/explicit', form, 30_000).catch(() => undefined);
+    return url.replace(marker, `/video/upload/${chain}/${VIDEO_TRANSFORMATION}/`);
   }
 
   async delete(key: string): Promise<void> {

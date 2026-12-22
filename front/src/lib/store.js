@@ -410,10 +410,11 @@ const findLoop = (id) => state.loops.find((l) => l.id === id) ?? state.savedLoop
 const updateLoop = (id, fn) => set((s) => mapLoops(s, (l) => (l.id === id ? fn(l) : l)))
 
 /** Publie un loop : vidéo (fichier envoyé au stockage) ou photo (data URL). */
-export async function createLoop({ file, image, caption }) {
+/** `edit` : retouches d'une vidéo (coupe, vitesse, filtre…), appliquées par le serveur à la publication. */
+export async function createLoop({ file, image, caption, edit }) {
   const kind = file ? 'video' : 'image'
   const src = file ? (await apiUpload(file, 'video')).url : await uploadIfNeeded(image)
-  const loop = await apiPost('/loops', { kind, src, caption: caption.trim() })
+  const loop = await apiPost('/loops', { kind, src, caption: caption.trim(), ...(file && edit ? { edit } : {}) })
   withPeople((people) => ({ loops: [toLoop(people, loop), ...state.loops] }))
 }
 

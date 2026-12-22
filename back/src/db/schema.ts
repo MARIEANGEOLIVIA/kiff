@@ -355,6 +355,13 @@ export interface CallLog {
 }
 
 /** Private messages between two members (friends). kind 'call' rows are the call history shown in the thread. */
+/** Story a message answers (reply or reaction), kept even after the story expires. */
+export interface StoryRef {
+  id: string;
+  photo: string;
+  reaction: boolean;
+}
+
 export const messages = pgTable(
   'messages',
   {
@@ -371,6 +378,7 @@ export const messages = pgTable(
     // Voice note: file URL and length in seconds.
     audio: text(),
     audioSeconds: integer('audio_seconds'),
+    story: jsonb().$type<StoryRef>(),
     call: jsonb().$type<CallLog>(),
     createdAt: createdAt(),
     readAt: timestamp('read_at', { withTimezone: true }),

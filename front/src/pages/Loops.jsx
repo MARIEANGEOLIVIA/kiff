@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Bookmark, Download, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
+  Bookmark, Download, Flag, Heart, ImagePlus, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
 } from 'lucide-react'
 import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
@@ -11,11 +11,13 @@ import ProfileLink from '../components/ui/ProfileLink'
 import Menu from '../components/ui/Menu'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import MediaEditor from '../components/ui/MediaEditor'
+import VideoEditor, { EditedVideo } from '../components/ui/VideoEditor'
+import { EMPTY_VIDEO_EDIT, videoEditPayload } from '../lib/videoEdit'
 import {
   MAX_CAPTION_LENGTH, MAX_COMMENT_LENGTH, MAX_VIDEO_SIZE, ME_KEY, addLoopComment, createLoop, deleteLoop, deleteLoopComment, editLoop,
   fetchLoopComments, loadSavedLoops, markLoopViewed, person, toggleLoopLike, toggleLoopSave, useDemo,
 } from '../lib/store'
-import { compressImage } from '../lib/images'
 import { formatCount, timeAgo } from '../lib/format'
 import { useReport } from '../lib/reportContext'
 import { toast, useNow } from '../lib/toast'
@@ -30,6 +32,13 @@ function LoopForm({ loop, onDone }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const input = useRef(null)
+  const [photo, setPhoto] = useState(null) // photo d'origine, gardée pour pouvoir la retoucher à nouveau
+  const [editing, setEditing] = useState(null) // photo ouverte dans l'éditeur
+  const cancelEdit = useCallback(() => setEditing(null), [])
+  const [videoEdit, setVideoEdit] = useState(EMPTY_VIDEO_EDIT) // retouches de la vidéo choisie
+  const [duration, setDuration] = useState(0)
+  const [editingVideo, setEditingVideo] = useState(false)
+  const cancelVideoEdit = useCallback(() => setEditingVideo(false), [])
 
   useEffect(() => () => preview?.kind === 'video' && URL.revokeObjectURL(preview.url), [preview])
 
@@ -40,18 +49,19 @@ function LoopForm({ loop, onDone }) {
       if (f.size > MAX_VIDEO_SIZE) return setError('Vidéo trop lourde (60 Mo maximum).')
       setFile(f)
       setPreview({ kind: 'video', url: URL.createObjectURL(f) })
+      setVideoEdit(EMPTY_VIDEO_EDIT)
+      setDuration(0)
+      setEditingVideo(true)
     } else {
-      try {
-        setBusy(true)
-        const url = await compressImage(f, 1080)
-        setFile(null)
-        setPreview({ kind: 'image', url })
-      } catch (err) {
-        setError(err.message)
-      } finally {
-        setBusy(false)
-      }
+      setEditing(f)
     }
+  }
+
+  const edited = (url) => {
+    setPhoto(editing)
+    setEditing(null)
+    setFile(null)
+    setPreview({ kind: 'image', url })
   }
 
   const submit = async (e) => {
@@ -71,7 +81,12 @@ function LoopForm({ loop, onDone }) {
     if (!preview) return setError('Choisissez une vidéo ou une photo.')
     setBusy(true)
     try {
-      await createLoop({ file: preview.kind === 'video' ? file : null, image: preview.kind === 'image' ? preview.url : null, caption })
+      await createLoop({
+        file: preview.kind === 'video' ? file : null,
+        image: preview.kind === 'image' ? preview.url : null,
+        caption,
+        edit: preview.kind === 'video' ? videoEditPayload(videoEdit, duration) : undefined,
+      })
       toast('Loop publié 🎬')
       onDone()
     } catch (err) {
@@ -89,7 +104,11 @@ function LoopForm({ loop, onDone }) {
             onClick={() => input.current?.click()}
             className="relative mx-auto grid aspect-[9/16] w-48 place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-line bg-surface text-sm text-muted transition hover:border-primary"
           >
-            {preview?.kind === 'video' && <video src={preview.url} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover" />}
+            {preview?.kind === 'video' && !editingVideo && (
+              <span className="absolute inset-0 grid place-items-center bg-black">
+                <EditedVideo src={preview.url} edit={{ ...videoEdit, muted: true }} box={{ w: 192, h: 341 }} onMeta={setDuration} className="!rounded-none" />
+              </span>
+            )}
             {preview?.kind === 'image' && <img src={preview.url} alt="Aperçu" className="absolute inset-0 h-full w-full object-cover" />}
             {!preview && (
               <span className="flex flex-col items-center gap-2 px-4 text-center">
@@ -100,10 +119,37 @@ function LoopForm({ loop, onDone }) {
             )}
           </button>
           {preview && (
-            <button type="button" onClick={() => input.current?.click()} className="mx-auto block text-sm font-medium text-primary hover:underline">
-              Changer de fichier
-            </button>
+            <div className="flex items-center justify-center gap-4">
+              {preview.kind === 'video' && (
+                <button type="button" onClick={() => setEditingVideo(true)} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                  <Pencil size={16} /> Modifier la vidéo
+                </button>
+              )}
+              {preview.kind === 'image' && photo && (
+                <button type="button" onClick={() => setEditing(photo)} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                  <ImagePlus size={16} /> Modifier la photo
+                </button>
+              )}
+              <button type="button" onClick={() => input.current?.click()} className="text-sm font-medium text-primary hover:underline">
+                Changer de fichier
+              </button>
+            </div>
           )}
+          <AnimatePresence>
+            {editingVideo && preview?.kind === 'video' && (
+              <VideoEditor
+                src={preview.url}
+                initial={videoEdit}
+                onCancel={cancelVideoEdit}
+                onDone={(edit, d) => {
+                  setVideoEdit(edit)
+                  setDuration(d)
+                  setEditingVideo(false)
+                }}
+              />
+            )}
+            {editing && <MediaEditor file={editing} defaultRatio="9:16" title="Modifier la photo" onDone={edited} onCancel={cancelEdit} />}
+          </AnimatePresence>
           <input
             ref={input}
             type="file"
@@ -271,13 +317,21 @@ function LoopComments({ loop }) {
 function LoopMedia({ loop, active, paused, muted }) {
   const videoUrl = loop.kind === 'video' ? loop.src : null
   const video = useRef(null)
+  // Une vidéo retouchée est préparée par Cloudinary après la publication : on réessaie tant qu'elle n'est pas prête.
+  const [attempt, setAttempt] = useState(0)
+  const retry = useRef(null)
+  useEffect(() => () => clearTimeout(retry.current), [])
+  const onVideoError = () => {
+    if (attempt >= 20) return
+    retry.current = setTimeout(() => setAttempt((n) => n + 1), 4000)
+  }
 
   useEffect(() => {
     const v = video.current
     if (!v) return
     if (active && !paused) v.play().catch(() => {})
     else v.pause()
-  }, [active, paused, videoUrl])
+  }, [active, paused, videoUrl, attempt])
 
   useEffect(() => {
     if (active) markLoopViewed(loop.id)
@@ -285,7 +339,7 @@ function LoopMedia({ loop, active, paused, muted }) {
 
   if (loop.kind === 'video') {
     return videoUrl ? (
-      <video ref={video} src={videoUrl} muted={muted} loop playsInline className="absolute inset-0 h-full w-full object-cover" />
+      <video key={attempt} ref={video} src={videoUrl} muted={muted} loop playsInline onError={onVideoError} className="absolute inset-0 h-full w-full object-cover" />
     ) : (
       <div className="absolute inset-0 grid place-items-center bg-black text-white/60">
         <KiffLoader size={28} />

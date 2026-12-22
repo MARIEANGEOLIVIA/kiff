@@ -198,4 +198,30 @@ describe('Messages and calls (e2e)', () => {
       await ctx.http.post(`${API}/media`).set(lea.auth).attach('file', mp3, { filename: 'x.mp3' }).expect(400);
     });
   });
+
+  describe('story replies', () => {
+    it('replies or reacts to a friend story: it arrives as a message with the story photo', async () => {
+      const photo = await uploadImage(ctx, kofi);
+      const story = await ctx.http.post(`${API}/stories`).set(kofi.auth).send({ photo }).expect(201);
+      const kofiStream = listen(kofi);
+
+      const reply = await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(awa.auth).send({ text: '  Trop belle !  ' }).expect(201);
+      expect(reply.body).toMatchObject({ from: awa.id, to: kofi.id, text: 'Trop belle !', story: { id: story.body.id, photo, reaction: false } });
+      const react = await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(awa.auth).send({ reaction: '🔥' }).expect(201);
+      expect(react.body).toMatchObject({ text: '🔥', story: { id: story.body.id, reaction: true } });
+      expect(kofiStream.events.filter((e) => e.type === 'message')).toHaveLength(2);
+      kofiStream.close();
+
+      const thread = await ctx.http.get(`${API}/messages/${awa.id}`).set(kofi.auth).expect(200);
+      expect(thread.body.items[0]).toMatchObject({ text: '🔥', story: { photo } });
+
+      // Not twice, not empty, not an unknown emoji, not one's own story, not a stranger.
+      await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(awa.auth).send({ text: 'a', reaction: '🔥' }).expect(400);
+      await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(awa.auth).send({ text: '   ' }).expect(400);
+      await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(awa.auth).send({ reaction: '💩' }).expect(400);
+      await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(kofi.auth).send({ text: 'moi' }).expect(400);
+      await ctx.http.post(`${API}/stories/${story.body.id}/reply`).set(stranger.auth).send({ text: 'salut' }).expect(403);
+      await ctx.http.post(`${API}/stories/${randomUUID()}/reply`).set(awa.auth).send({ text: 'salut' }).expect(404);
+    });
+  });
 });

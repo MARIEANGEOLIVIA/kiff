@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { vi } from 'vitest';
 import { isAllowedMediaUrl } from '../common/schemas.js';
 import { resetEnv } from '../config/env.js';
-import { signCloudinary, StorageService } from './storage.service.js';
+import { uneditedUrl } from './media.service.js';
+import { signCloudinary, StorageService, videoEditTransformation } from './storage.service.js';
 
 describe('StorageService with Cloudinary', () => {
   const saved = { ...process.env };
@@ -27,6 +28,31 @@ describe('StorageService with Cloudinary', () => {
   });
 
   const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('turns a video edit into Cloudinary steps, in order, and nothing for an untouched video', () => {
+    expect(videoEditTransformation({})).toBe('');
+    expect(videoEditTransformation({ start: 0, speed: 1, rotate: 0, filter: 'none' })).toBe('');
+    expect(videoEditTransformation({ start: 1.234, end: 6, speed: 2, rotate: 90, flip: true, fill: true, filter: 'mono', muted: true })).toBe(
+      'so_1.2,eo_6/e_accelerate:100/a_90/a_hflip/c_fill,ar_9:16/e_saturation:-100/e_contrast:15/ac_none',
+    );
+    expect(videoEditTransformation({ speed: 0.5 })).toBe('e_accelerate:-50');
+  });
+
+  it('edits an uploaded video: transformed URL, background preparation, original URL found again for deletion', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer({ status: 'processing' }));
+    const base = 'https://res.cloudinary.com/kiffcloud/video/upload/vc_h264,q_auto/v1/kiff/videos/u1/b.mp4';
+
+    const url = await new StorageService().editVideo('videos/u1/b.mov', base, { start: 2, end: 8, muted: true });
+
+    expect(url).toBe('https://res.cloudinary.com/kiffcloud/video/upload/so_2,eo_8/ac_none/vc_h264,q_auto/v1/kiff/videos/u1/b.mp4');
+    const [endpoint, init] = fetchSpy.mock.calls[0]!;
+    expect(endpoint).toBe('https://api.cloudinary.com/v1_1/kiffcloud/video/explicit');
+    const form = init!.body as FormData;
+    expect(form.get('public_id')).toBe('kiff/videos/u1/b');
+    expect(form.get('eager')).toBe('so_2,eo_8/ac_none/vc_h264,q_auto/mp4');
+    expect(uneditedUrl(url)).toBe(base);
+    expect(uneditedUrl(base)).toBe(base);
+  });
 
   it('signs parameters the way Cloudinary expects (sorted, then the secret, SHA-1)', () => {
     const expected = createHash('sha1').update('public_id=kiff/a&timestamp=100shh').digest('hex');
