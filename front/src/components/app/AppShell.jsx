@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  CalendarDays, Clapperboard, Compass, Flag, Home as HomeIcon, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
+  CalendarDays, Clapperboard, Compass, Flag, Home as HomeIcon, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw,
   Settings, SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
@@ -19,6 +19,7 @@ import { Logo } from '../landing/Header'
 import Avatar from '../ui/Avatar'
 import Menu from '../ui/Menu'
 import NotificationsMenu from './NotificationsMenu'
+import HeaderSearch from './HeaderSearch'
 import ThemeToggle from '../ui/ThemeToggle'
 import Toaster from '../ui/Toaster'
 import { useReport } from '../../lib/reportContext'
@@ -275,11 +276,7 @@ export default function AppShell() {
           <Link to="/home" aria-label="Kiff, fil d’actualité">
             <Logo />
           </Link>
-          <label className="ml-2 hidden flex-1 items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm text-muted md:flex">
-            <Search size={16} aria-hidden="true" />
-            <span className="sr-only">Rechercher</span>
-            <input type="search" placeholder="Rechercher des personnes, des hashtags…" className="w-full bg-transparent text-fg outline-none placeholder:text-muted/70" />
-          </label>
+          <HeaderSearch />
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
             <NotificationsMenu />

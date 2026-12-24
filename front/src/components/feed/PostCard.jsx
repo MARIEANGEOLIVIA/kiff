@@ -49,9 +49,14 @@ function ReactionBar({ post }) {
     timer.current = setTimeout(() => setOpen(true), 450)
   }
   const cancel = () => clearTimeout(timer.current)
+  // Petit délai avant fermeture : la souris peut traverser l'espace entre le bouton et la barre.
+  const closeSoon = () => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setOpen(false), 250)
+  }
 
   return (
-    <div ref={root} className="relative flex items-center" onMouseEnter={openSoon} onMouseLeave={() => { cancel(); setOpen(false) }}>
+    <div ref={root} className="relative flex items-center" onMouseEnter={openSoon} onMouseLeave={closeSoon}>
       <motion.button
         type="button"
         whileTap={{ scale: 0.85 }}
@@ -93,7 +98,7 @@ function ReactionBar({ post }) {
             initial={{ opacity: 0, y: 10, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.95 }}
-            className="absolute bottom-11 left-0 z-20 flex gap-1 rounded-full border border-line bg-bg p-1.5 shadow-2xl shadow-black/20"
+            className="absolute bottom-11 left-0 z-20 flex gap-1 rounded-full border border-line bg-bg p-1.5 shadow-2xl shadow-black/20 after:absolute after:inset-x-0 after:-bottom-3 after:h-3 after:content-['']"
           >
             {REACTIONS.map((r, i) => (
               <motion.button
