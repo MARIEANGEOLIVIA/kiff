@@ -54,8 +54,23 @@ function createIceBatcher(liveIdRef) {
 }
 
 /**
- * Image du live. Une caméra qui filme dans un autre format que l'écran (webcam 16:9 sur un écran portrait)
- * est montrée en entier, sans recadrage ; si les formats sont proches, elle remplit l'écran.
+ * Caméra demandée dans le format de l'écran : en hauteur (9:16) sur un téléphone tenu droit, pour que le live
+ * remplisse l'écran sans recadrage. Le navigateur s'en approche au mieux.
+ */
+function cameraConstraints(facingMode) {
+  const portrait = window.innerHeight >= window.innerWidth
+  return {
+    facingMode,
+    width: { ideal: portrait ? 720 : 1280 },
+    height: { ideal: portrait ? 1280 : 720 },
+    aspectRatio: { ideal: portrait ? 9 / 16 : 16 / 9 },
+  }
+}
+
+/**
+ * Image du live. Si la caméra filme dans un autre format que l'écran (webcam 16:9 sur un écran en hauteur),
+ * l'image est montrée en entier et le reste de l'écran est rempli par la même image floutée ;
+ * si les formats sont proches, elle remplit l'écran.
  */
 function LiveVideo({ stream, muted = false, mirror = false, onBlocked }) {
   const ref = useRef(null)
@@ -82,7 +97,28 @@ function LiveVideo({ stream, muted = false, mirror = false, onBlocked }) {
   useEffect(() => {
     if (ref.current) ref.current.muted = muted
   }, [muted])
+  // Fond flouté : même flux, toujours muet.
+  const backdrop = useCallback(
+    (el) => {
+      if (el && el.srcObject !== stream) {
+        el.srcObject = stream ?? null
+        el.play?.().catch(() => {})
+      }
+    },
+    [stream],
+  )
   return (
+    <>
+    {fit === 'contain' && stream && (
+      <video
+        ref={backdrop}
+        autoPlay
+        playsInline
+        muted
+        aria-hidden="true"
+        className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-2xl ${mirror ? '-scale-x-125' : ''}`}
+      />
+    )}
     <video
       ref={ref}
       autoPlay
@@ -90,8 +126,9 @@ function LiveVideo({ stream, muted = false, mirror = false, onBlocked }) {
       muted={muted}
       onLoadedMetadata={measure}
       onResize={measure}
-      className={`absolute inset-0 h-full w-full bg-black ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${mirror ? '-scale-x-100' : ''}`}
+      className={`absolute inset-0 h-full w-full ${fit === 'contain' ? 'object-contain' : 'bg-black object-cover'} ${mirror ? '-scale-x-100' : ''}`}
     />
+    </>
   )
 }
 
@@ -269,7 +306,7 @@ export default function LiveProvider({ children }) {
   const getCamera = async (facingMode) => {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
-      video: { facingMode, width: { ideal: 720 }, height: { ideal: 1280 } },
+      video: cameraConstraints(facingMode),
     })
     localRef.current?.getTracks().forEach((t) => t.stop())
     localRef.current = stream
@@ -323,7 +360,7 @@ export default function LiveProvider({ children }) {
   const switchCamera = async () => {
     const next = facing === 'user' ? 'environment' : 'user'
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: next, width: { ideal: 720 }, height: { ideal: 1280 } } })
+      const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(next) })
       const track = stream.getVideoTracks()[0]
       const old = localRef.current?.getVideoTracks()[0]
       peers.current.forEach((pc) => pc.getSenders().find((s) => s.track?.kind === 'video')?.replaceTrack(track))
