@@ -70,7 +70,18 @@ export class MediaService {
       .where(and(eq(media.ownerId, ownerId), eq(media.url, url)))
       .limit(1);
     if (!row) throw new BadRequestException('Importez d’abord la vidéo (POST /media).');
-    return this.storage.editVideo(row.key, url, edit);
+    let overlayKey: string | undefined;
+    if (edit.overlay) {
+      // The stickers' layer must be the owner's own uploaded image.
+      const [layer] = await this.db
+        .select({ key: media.key, mime: media.mime })
+        .from(media)
+        .where(and(eq(media.ownerId, ownerId), eq(media.url, edit.overlay)))
+        .limit(1);
+      if (!layer || !layer.mime.startsWith('image/')) throw new BadRequestException('Importez d’abord l’image des stickers (POST /media).');
+      overlayKey = layer.key;
+    }
+    return this.storage.editVideo(row.key, url, edit, overlayKey);
   }
 
   /**

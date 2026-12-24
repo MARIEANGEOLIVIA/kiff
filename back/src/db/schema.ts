@@ -251,6 +251,8 @@ export const loops = pgTable(
     src: text().notNull(),
     caption: text().notNull().default(''),
     sound: text().notNull().default(''),
+    /** Song played over the loop, same shape as a post's music. */
+    music: jsonb().$type<PostMusic>(),
     views: integer().notNull().default(0),
     createdAt: createdAt(),
   },

@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, inArray, lt, notInArray, or, sql, type SQL }
 import { type Person, peopleById, personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
-import { loopComments, loopLikes, loops, loopSaves, media, users } from '../db/schema.js';
+import { loopComments, loopLikes, loops, loopSaves, media, type PostMusic, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
 import type { VideoEdit } from '../media/storage.service.js';
 import { RelationsService } from '../social/relations.service.js';
@@ -46,7 +46,7 @@ export class LoopsService {
     return { items: await this.hydrate(viewerId, page), nextCursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null };
   }
 
-  async create(authorId: string, input: { kind: 'video' | 'image'; src: string; caption: string; sound?: string; edit?: VideoEdit }) {
+  async create(authorId: string, input: { kind: 'video' | 'image'; src: string; caption: string; sound?: string; music?: PostMusic | null; edit?: VideoEdit }) {
     // The file must be the author's own upload of the right kind (demo images aside).
     const [file] = await this.db
       .select({ mime: media.mime })
@@ -62,7 +62,17 @@ export class LoopsService {
     const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
     const [loop] = await this.db
       .insert(loops)
-      .values({ authorId, kind: input.kind, src, caption: input.caption, sound: input.sound || `Son original · ${author!.firstName}` })
+      .values({
+        authorId,
+        kind: input.kind,
+        src,
+        caption: input.caption,
+        music: input.music ?? null,
+        // With a song, the line under the loop names it instead of the original sound.
+        sound: input.music
+          ? [input.music.title, input.music.artist].filter(Boolean).join(' · ').slice(0, 80)
+          : input.sound || `Son original · ${author!.firstName}`,
+      })
       .returning();
     const [item] = await this.hydrate(authorId, [loop!]);
     return item;
@@ -78,7 +88,7 @@ export class LoopsService {
   async remove(userId: string, id: string) {
     const loop = await this.own(userId, id);
     await this.db.delete(loops).where(eq(loops.id, id));
-    await this.mediaService.release(userId, [loop.src]);
+    await this.mediaService.release(userId, [loop.src, loop.music?.source === 'upload' ? loop.music.url : null]);
   }
 
   async like(userId: string, id: string) {
@@ -209,6 +219,7 @@ export class LoopsService {
       src: l.src,
       caption: l.caption,
       sound: l.sound,
+      music: l.music ?? null,
       views: l.views,
       createdAt: l.createdAt,
       likes: likeCount.get(l.id) ?? 0,

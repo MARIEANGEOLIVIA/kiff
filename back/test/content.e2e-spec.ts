@@ -96,6 +96,24 @@ describe('Media, stories, loops, events, album, reports (e2e)', () => {
       await ctx.http.delete(`${API}/loops/${ok.body.id}`).set(me.auth).expect(204);
     });
 
+    it('publishes a loop with music, named under the loop, and refuses an unknown song or someone else’s stickers', async () => {
+      const img = await uploadImage(ctx, me);
+      const song = {
+        source: 'catalog',
+        title: 'Tchiki',
+        artist: 'Aya Nakamura',
+        url: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/a2/36/mzaf_1.plus.aac.p.m4a',
+        cover: null,
+      };
+      const res = await ctx.http.post(`${API}/loops`).set(me.auth).send({ kind: 'image', src: img, music: song }).expect(201);
+      expect(res.body).toMatchObject({ music: song, sound: 'Tchiki · Aya Nakamura' });
+      await ctx.http.post(`${API}/loops`).set(me.auth).send({ kind: 'image', src: img, music: { ...song, url: 'https://evil.example/a.m4a' } }).expect(400);
+      await ctx.http.delete(`${API}/loops/${res.body.id}`).set(me.auth).expect(204);
+
+      const theirs = await uploadImage(ctx, friend);
+      await ctx.http.post(`${API}/loops`).set(me.auth).send({ kind: 'video', src: videoUrl, edit: { overlay: theirs } }).expect(400);
+    });
+
     it('lists, likes, unlikes, saves and counts views', async () => {
       const list = await ctx.http.get(`${API}/loops`).set(friend.auth).expect(200);
       expect(list.body.items.map((l: { id: string }) => l.id)).toEqual([loopId]);

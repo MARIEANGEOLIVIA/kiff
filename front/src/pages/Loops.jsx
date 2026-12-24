@@ -16,6 +16,8 @@ import ExpandableText from '../components/ui/ExpandableText'
 import { ReplyTag, ReplyingBanner } from '../components/feed/CommentReply'
 import VideoEditor, { EditedVideo } from '../components/ui/VideoEditor'
 import { EMPTY_VIDEO_EDIT, videoEditPayload } from '../lib/videoEdit'
+import { MusicChip, MusicPicker } from '../components/feed/PostMusic'
+import { stopMusic, toMusicBody } from '../lib/music'
 import {
   MAX_CAPTION_LENGTH, MAX_COMMENT_LENGTH, MAX_VIDEO_SIZE, ME_KEY, addLoopComment, createLoop, deleteLoop, deleteLoopComment, editLoop,
   fetchLoopComments, loadSavedLoops, markLoopViewed, person, toggleLoopLike, toggleLoopSave, useDemo,
@@ -41,7 +43,11 @@ function LoopForm({ loop, onDone }) {
   const [duration, setDuration] = useState(0)
   const [editingVideo, setEditingVideo] = useState(false)
   const cancelVideoEdit = useCallback(() => setEditingVideo(false), [])
+  const [music, setMusic] = useState(null) // { source, title, artist, url, cover }
+  const [choosingMusic, setChoosingMusic] = useState(false)
+  const [keepSound, setKeepSound] = useState(false) // avec une musique : garder aussi le son de la vidéo
 
+  useEffect(() => stopMusic, [])
   useEffect(() => () => preview?.kind === 'video' && URL.revokeObjectURL(preview.url), [preview])
 
   const pick = async (f) => {
@@ -87,7 +93,10 @@ function LoopForm({ loop, onDone }) {
         file: preview.kind === 'video' ? file : null,
         image: preview.kind === 'image' ? preview.url : null,
         caption,
-        edit: preview.kind === 'video' ? videoEditPayload(videoEdit, duration) : undefined,
+        // Avec une musique, le son de la vidéo est coupé, sauf si on choisit de le garder.
+        edit: preview.kind === 'video' ? videoEditPayload({ ...videoEdit, muted: videoEdit.muted || (Boolean(music) && !keepSound) }, duration) : undefined,
+        overlayImage: preview.kind === 'video' ? videoEdit.overlayImage : null,
+        music: toMusicBody(music),
       })
       toast('Loop publié 🎬')
       onDone()
@@ -108,7 +117,9 @@ function LoopForm({ loop, onDone }) {
           >
             {preview?.kind === 'video' && !editingVideo && (
               <span className="absolute inset-0 grid place-items-center bg-black">
-                <EditedVideo src={preview.url} edit={{ ...videoEdit, muted: true }} box={{ w: 192, h: 341 }} onMeta={setDuration} className="!rounded-none" />
+                <EditedVideo src={preview.url} edit={{ ...videoEdit, muted: true }} box={{ w: 192, h: 341 }} onMeta={setDuration} className="!rounded-none">
+                  {videoEdit.overlayImage && <img src={videoEdit.overlayImage} alt="" className="pointer-events-none absolute inset-0 h-full w-full" />}
+                </EditedVideo>
               </span>
             )}
             {preview?.kind === 'image' && <img src={preview.url} alt="Aperçu" className="absolute inset-0 h-full w-full object-cover" />}
@@ -136,6 +147,19 @@ function LoopForm({ loop, onDone }) {
                 Changer de fichier
               </button>
             </div>
+          )}
+          {preview && !music && !choosingMusic && (
+            <button type="button" onClick={() => setChoosingMusic(true)} className="mx-auto flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+              <Music2 size={16} /> Ajouter une musique
+            </button>
+          )}
+          {music && !choosingMusic && <MusicChip music={music} onChange={() => setChoosingMusic(true)} onRemove={() => setMusic(null)} />}
+          {choosingMusic && <MusicPicker onClose={() => setChoosingMusic(false)} onPick={setMusic} />}
+          {music && preview?.kind === 'video' && !videoEdit.muted && (
+            <label className="flex items-center justify-center gap-2 text-sm text-muted">
+              <input type="checkbox" checked={keepSound} onChange={(e) => setKeepSound(e.target.checked)} className="accent-primary" />
+              Garder aussi le son de la vidéo
+            </label>
           )}
           <AnimatePresence>
             {editingVideo && preview?.kind === 'video' && (
@@ -338,6 +362,20 @@ function LoopComments({ loop }) {
   )
 }
 
+/** Musique d'un loop : jouée en boucle tant qu'il est à l'écran, pas en pause et avec le son activé. */
+function LoopMusic({ music, playing }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const a = ref.current
+    if (!a) return
+    if (playing) {
+      stopMusic() // une musique de publication en cours s'arrête
+      a.play().catch(() => {})
+    } else a.pause()
+  }, [playing])
+  return <audio ref={ref} src={music.url} loop preload="none" />
+}
+
 function LoopMedia({ loop, active, paused, muted }) {
   const videoUrl = loop.kind === 'video' ? loop.src : null
   const video = useRef(null)
@@ -361,9 +399,14 @@ function LoopMedia({ loop, active, paused, muted }) {
     if (active) markLoopViewed(loop.id)
   }, [active, loop.id])
 
+  const song = loop.music ? <LoopMusic music={loop.music} playing={active && !paused && !muted} /> : null
+
   if (loop.kind === 'video') {
     return videoUrl ? (
+      <>
+      {song}
       <video key={attempt} ref={video} src={videoUrl} muted={muted} loop playsInline onError={onVideoError} className="absolute inset-0 h-full w-full object-cover" />
+      </>
     ) : (
       <div className="absolute inset-0 grid place-items-center bg-black text-white/60">
         <KiffLoader size={28} />
@@ -372,6 +415,8 @@ function LoopMedia({ loop, active, paused, muted }) {
   }
   // Loop photo : léger zoom continu (effet « Ken Burns ») quand il est à l'écran.
   return (
+    <>
+    {song}
     <motion.img
       src={loop.src}
       alt=""
@@ -379,6 +424,7 @@ function LoopMedia({ loop, active, paused, muted }) {
       transition={active ? { duration: 8, ease: 'linear', repeat: Infinity, repeatType: 'reverse' } : { duration: 0.3 }}
       className="absolute inset-0 h-full w-full object-cover"
     />
+    </>
   )
 }
 

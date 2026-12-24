@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "65c9556c-4222-479f-b081-bfd35b659570",
+  "prevIds": [
+    "18861a3c-ad62-437c-9a2d-8330c1d29b75"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "loops",
+        "music"
+      ],
+      "writes": [
+        "s|col|public.loops.music",
+        "n|col|public.loops.music",
+        "e|col|public.loops.music"
+      ],
+      "reads": [
+        "n|tbl|public.loops",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loops",
+        "name": "music",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

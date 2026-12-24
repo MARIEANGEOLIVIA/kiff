@@ -432,10 +432,13 @@ const updateLoop = (id, fn) => set((s) => mapLoops(s, (l) => (l.id === id ? fn(l
 
 /** Publie un loop : vidéo (fichier envoyé au stockage) ou photo (data URL). */
 /** `edit` : retouches d'une vidéo (coupe, vitesse, filtre…), appliquées par le serveur à la publication. */
-export async function createLoop({ file, image, caption, edit }) {
+/** `overlayImage` : calque des stickers (data URL), importé puis incrusté dans la vidéo ; `music` : corps toMusicBody(). */
+export async function createLoop({ file, image, caption, edit, overlayImage = null, music = null }) {
   const kind = file ? 'video' : 'image'
+  const overlay = file && overlayImage ? await uploadIfNeeded(overlayImage) : undefined
   const src = file ? (await apiUpload(file, 'video')).url : await uploadIfNeeded(image)
-  const loop = await apiPost('/loops', { kind, src, caption: caption.trim(), ...(file && edit ? { edit } : {}) })
+  const fullEdit = file && (edit || overlay) ? { ...edit, ...(overlay ? { overlay } : {}) } : null
+  const loop = await apiPost('/loops', { kind, src, caption: caption.trim(), ...(fullEdit ? { edit: fullEdit } : {}), ...(music ? { music } : {}) })
   withPeople((people) => ({ loops: [toLoop(people, loop), ...state.loops] }))
 }
 

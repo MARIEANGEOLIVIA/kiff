@@ -3,6 +3,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import { mediaUrl, paginationQuery, uuidParam } from '../common/schemas.js';
 import { VIDEO_FILTERS } from '../media/storage.service.js';
+import { musicSchema } from '../posts/posts.schemas.js';
 import { LoopsService } from './loops.service.js';
 
 export const MAX_CAPTION_LENGTH = 300;
@@ -17,6 +18,8 @@ const videoEdit = z
     fill: z.boolean().optional(),
     filter: z.enum(Object.keys(VIDEO_FILTERS) as [keyof typeof VIDEO_FILTERS]).optional(),
     muted: z.boolean().optional(),
+    /** Transparent image (the author's upload) laid over the whole frame: stickers that hide parts of the video. */
+    overlay: mediaUrl.optional(),
   })
   .refine((e) => e.end === undefined || e.end - (e.start ?? 0) >= 1, 'La vidéo coupée doit durer au moins 1 seconde.');
 const createLoopSchema = z.object({
@@ -24,6 +27,7 @@ const createLoopSchema = z.object({
   src: mediaUrl,
   caption: caption.default(''),
   sound: z.string().trim().max(80).optional(),
+  music: musicSchema.nullish(),
   edit: videoEdit.optional(),
 });
 const updateLoopSchema = z.object({ caption });

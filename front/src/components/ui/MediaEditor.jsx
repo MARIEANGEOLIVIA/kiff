@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { Check, Crop, FlipHorizontal2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Type, X } from 'lucide-react'
+import { Check, Crop, FlipHorizontal2, RotateCcw, RotateCw, SlidersHorizontal, Smile, Sparkles, Type, X } from 'lucide-react'
 import KiffLoader from './KiffLoader'
 import { loadImage } from '../../lib/images'
+import { StickerOverlay, StickerTools } from './StickerLayer'
+import { drawStickers } from '../../lib/stickerLayer'
 
 /** Cadres proposés : null = garder les proportions de la photo. */
 const RATIOS = [
@@ -26,7 +28,9 @@ const FILTERS = [
 ]
 
 const TEXT_COLORS = ['#ffffff', '#000000', '#f43f5e', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7']
-const MAX_TEXT = 80
+const MAX_TEXT = 150
+const MAX_TEXT_LINES = 6
+const LINE_HEIGHT = 1.2 // interligne du texte, en tailles de police
 const OUT_SIDE = 1080 // côté le plus long de l'image exportée
 const PREVIEW_SIDE = 720
 
@@ -149,20 +153,25 @@ function drawText(ctx, w, h, text) {
   ctx.textBaseline = 'middle'
   const x = text.x * w
   const y = text.y * h
+  // Plusieurs lignes (retours à la ligne tapés), centrées autour du point choisi : même rendu que l'aperçu.
+  const lines = text.value.split('\n')
+  const lineHeight = size * LINE_HEIGHT
+  const blockH = lineHeight * lines.length
+  const top = y - blockH / 2 + lineHeight / 2
   if (text.bg) {
-    const tw = ctx.measureText(text.value).width
+    const tw = Math.max(...lines.map((l) => ctx.measureText(l).width))
     const padX = size * 0.45
     const padY = size * 0.3
     ctx.fillStyle = text.color === '#ffffff' ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.9)'
     ctx.beginPath()
-    ctx.roundRect(x - tw / 2 - padX, y - size / 2 - padY, tw + padX * 2, size + padY * 2, size * 0.35)
+    ctx.roundRect(x - tw / 2 - padX, y - blockH / 2 - padY, tw + padX * 2, blockH + padY * 2, size * 0.35)
     ctx.fill()
   } else {
     ctx.shadowColor = 'rgba(0,0,0,0.55)'
     ctx.shadowBlur = size * 0.15
   }
   ctx.fillStyle = text.color
-  ctx.fillText(text.value, x, y)
+  lines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight))
   ctx.restore()
 }
 
@@ -170,7 +179,7 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 
 /**
  * Éditeur plein écran d'une photo avant publication : cadrage (proportions, zoom, déplacement),
- * rotation, miroir, filtres, luminosité/contraste/saturation et texte déplaçable.
+ * rotation, miroir, filtres, luminosité/contraste/saturation, texte déplaçable et stickers (pour masquer une partie).
  * `onDone(dataUrl)` reçoit l'image finale ; `onCancel()` ferme sans rien publier.
  */
 export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modifier la photo', confirmLabel = 'Valider', transparent = false, onDone, onCancel }) {
@@ -182,6 +191,8 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
   const [filter, setFilter] = useState('none')
   const [adjust, setAdjust] = useState({ brightness: 1, contrast: 1, saturate: 1 })
   const [text, setText] = useState({ value: '', color: '#ffffff', size: 0.07, bg: false, x: 0.5, y: 0.5 })
+  const [stickers, setStickers] = useState([])
+  const [selectedSticker, setSelectedSticker] = useState(null)
   const [busy, setBusy] = useState(false)
   const canvas = useRef(null)
   const frame = useRef(null)
@@ -284,6 +295,8 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
     setFilter('none')
     setAdjust({ brightness: 1, contrast: 1, saturate: 1 })
     setText((t) => ({ ...t, value: '', x: 0.5, y: 0.5 }))
+    setStickers([])
+    setSelectedSticker(null)
   }
 
   const confirm = async () => {
@@ -300,6 +313,7 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
       drawGeometry(ctx, bitmap, w, h, geo, ow, oh, transparent)
       applyFilters(ctx, w, h, values)
       drawText(ctx, w, h, text)
+      drawStickers(ctx, w, h, stickers)
       const webp = out.toDataURL('image/webp', 0.85)
       // Sans WebP (Safari ancien) : PNG pour garder la transparence d'un sticker, JPEG sinon.
       onDone(webp.startsWith('data:image/webp') ? webp : transparent ? out.toDataURL('image/png') : out.toDataURL('image/jpeg', 0.85))
@@ -314,6 +328,7 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
     { id: 'filter', label: 'Filtres', icon: Sparkles },
     { id: 'adjust', label: 'Réglages', icon: SlidersHorizontal },
     { id: 'text', label: 'Texte', icon: Type },
+    { id: 'stickers', label: 'Stickers', icon: Smile },
   ]
 
   return createPortal(
@@ -359,7 +374,10 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
           >
             <canvas
               ref={canvas}
-              onPointerDown={(e) => onPointerDown(e, 'image')}
+              onPointerDown={(e) => {
+                setSelectedSticker(null)
+                onPointerDown(e, 'image')
+              }}
               className="h-full w-full cursor-grab active:cursor-grabbing"
               style={{
                 filter: cssFilter(values),
@@ -370,13 +388,14 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
             {text.value.trim() && (
               <span
                 onPointerDown={(e) => onPointerDown(e, 'text')}
-                className="absolute cursor-move whitespace-nowrap font-bold leading-none"
+                className="absolute cursor-move whitespace-pre text-center font-bold"
                 style={{
                   left: `${text.x * 100}%`,
                   top: `${text.y * 100}%`,
                   transform: 'translate(-50%, -50%)',
                   color: text.color,
                   fontSize: `${text.size * 100}cqw`,
+                  lineHeight: LINE_HEIGHT,
                   padding: text.bg ? '0.3em 0.45em' : 0,
                   borderRadius: '0.35em',
                   background: text.bg ? (text.color === '#ffffff' ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.9)') : 'transparent',
@@ -386,6 +405,7 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
                 {text.value}
               </span>
             )}
+            <StickerOverlay stickers={stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />
           </div>
         )}
       </div>
@@ -446,12 +466,14 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
             )}
             {tab === 'text' && (
               <div className="space-y-3">
-                <input
+                <textarea
                   value={text.value}
-                  onChange={(e) => setText((t) => ({ ...t, value: e.target.value }))}
+                  // Entrée va à la ligne (6 lignes au plus).
+                  onChange={(e) => setText((t) => ({ ...t, value: e.target.value.split('\n').slice(0, MAX_TEXT_LINES).join('\n') }))}
                   maxLength={MAX_TEXT}
-                  placeholder="Ajouter un texte…"
-                  className="w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm text-white outline-none ring-primary/50 placeholder:text-white/40 focus:ring-2"
+                  rows={2}
+                  placeholder="Ajouter un texte… (Entrée pour aller à la ligne)"
+                  className="w-full resize-none rounded-xl bg-white/10 px-4 py-2.5 text-sm text-white outline-none ring-primary/50 placeholder:text-white/40 focus:ring-2"
                 />
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {TEXT_COLORS.map((c) => (
@@ -473,8 +495,9 @@ export default function MediaEditor({ file, defaultRatio = 'free', title = 'Modi
                 <Slider label="Taille" min={0.04} max={0.14} step={0.005} value={text.size} onChange={(s) => setText((t) => ({ ...t, size: s }))} format={(v) => `${Math.round(v * 1000) / 10}`} />
               </div>
             )}
+            {tab === 'stickers' && <StickerTools stickers={stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />}
           </div>
-          <nav className="mt-3 grid grid-cols-4 gap-1">
+          <nav className="mt-3 grid grid-cols-5 gap-1">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}

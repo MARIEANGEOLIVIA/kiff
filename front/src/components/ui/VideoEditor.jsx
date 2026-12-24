@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { Check, FlipHorizontal2, Gauge, Pause, Play, RotateCcw, RotateCw, Scissors, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, FlipHorizontal2, Gauge, Pause, Play, RotateCcw, RotateCw, Scissors, Smile, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import KiffLoader from './KiffLoader'
 import { EMPTY_VIDEO_EDIT, MIN_LENGTH, SPEEDS, VIDEO_FILTERS } from '../../lib/videoEdit'
+import { StickerOverlay, StickerTools } from './StickerLayer'
+import { renderStickerLayer } from '../../lib/stickerLayer'
 
 const fmt = (t) => {
   const s = Math.max(0, t)
@@ -14,7 +16,7 @@ const fmt = (t) => {
  * Lecture d'une vidéo avec ses modifications simulées dans le navigateur (coupe, vitesse, rotation,
  * miroir, cadre 9:16, filtre, son). Le cadre prend la place donnée par `box` ({ w, h } en px).
  */
-export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, className = '' }) {
+export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, onRatio, className = '', children }) {
   const video = useRef(null)
   const [dims, setDims] = useState(null)
   const turned = edit.rotate % 180 !== 0
@@ -22,6 +24,10 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, cl
   const ratio = edit.fill ? 9 / 16 : natural
   const fit = box ? Math.min(box.w / ratio, box.h) : 0
   const frame = { w: fit * ratio, h: fit }
+
+  useEffect(() => {
+    if (dims) onRatio?.(ratio)
+  }, [dims, ratio, onRatio])
 
   useEffect(() => {
     const v = video.current
@@ -56,7 +62,7 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, cl
   const size = turned ? { w: shown.h * scale, h: shown.w * scale } : { w: shown.w * scale, h: shown.h * scale }
 
   return (
-    <div className={`relative overflow-hidden rounded-lg bg-black ${className}`} style={{ width: frame.w, height: frame.h }}>
+    <div className={`relative overflow-hidden rounded-lg bg-black ${className}`} style={{ width: frame.w, height: frame.h, containerType: 'inline-size' }}>
       <video
         ref={video}
         src={src}
@@ -82,6 +88,7 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, cl
           <KiffLoader size={28} />
         </div>
       )}
+      {children}
     </div>
   )
 }
@@ -102,8 +109,9 @@ function useBox() {
 
 /**
  * Éditeur plein écran d'une vidéo avant publication : coupe (début/fin), vitesse, rotation, miroir,
- * cadre 9:16, filtre et son. Rien n'est réencodé dans le navigateur : `onDone(edit, duration)` renvoie
- * les réglages, que le serveur fait appliquer par Cloudinary à la publication.
+ * cadre 9:16, filtre, son et stickers (pour masquer une partie). Rien n'est réencodé dans le navigateur :
+ * `onDone(edit, duration)` renvoie les réglages, que le serveur fait appliquer par Cloudinary à la publication ;
+ * les stickers y sont incrustés à partir de leur calque (edit.overlayImage).
  */
 export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, onCancel }) {
   const [edit, setEdit] = useState(initial)
@@ -111,6 +119,9 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [tab, setTab] = useState('trim')
+  const [ratio, setRatio] = useState(9 / 16)
+  const [selectedSticker, setSelectedSticker] = useState(null)
+  const setStickers = useCallback((stickers) => setEdit((e) => ({ ...e, stickers })), [])
   const [stage, box] = useBox()
   const patch = (p) => setEdit((e) => ({ ...e, ...p }))
 
@@ -137,6 +148,7 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
     { id: 'frame', label: 'Cadre', icon: RotateCw },
     { id: 'filter', label: 'Filtres', icon: Sparkles },
     { id: 'speed', label: 'Vitesse', icon: Gauge },
+    { id: 'stickers', label: 'Stickers', icon: Smile },
   ]
   const chip = (on) => `rounded-full px-3 py-1.5 text-xs font-medium ${on ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}`
 
@@ -162,7 +174,7 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
           </button>
           <button
             type="button"
-            onClick={() => onDone(edit, duration)}
+            onClick={() => onDone({ ...edit, overlayImage: edit.stickers.length ? renderStickerLayer(edit.stickers, ratio) : null }, duration)}
             disabled={!duration}
             className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
           >
@@ -174,7 +186,9 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
       <div ref={stage} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-3">
         {box && (
           <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Lecture'} className="relative">
-            <EditedVideo src={src} edit={edit} box={box} playing={playing} onMeta={setDuration} onTime={setTime} />
+            <EditedVideo src={src} edit={edit} box={box} playing={playing} onMeta={setDuration} onTime={setTime} onRatio={setRatio}>
+              <StickerOverlay stickers={edit.stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />
+            </EditedVideo>
             {!playing && (
               <span className="absolute inset-0 grid place-items-center">
                 <span className="grid h-14 w-14 place-items-center rounded-full bg-black/50"><Play size={26} /></span>
@@ -260,9 +274,10 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
                 ))}
               </div>
             )}
+            {tab === 'stickers' && <StickerTools stickers={edit.stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />}
           </div>
           <p className="mt-2 text-center text-[11px] text-white/40">Les modifications sont appliquées à la publication : la vidéo peut mettre quelques secondes à apparaître.</p>
-          <nav className="mt-2 grid grid-cols-4 gap-1">
+          <nav className="mt-2 grid grid-cols-5 gap-1">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}

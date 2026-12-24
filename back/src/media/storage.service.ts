@@ -33,15 +33,19 @@ export interface VideoEdit {
   fill?: boolean;
   filter?: keyof typeof VIDEO_FILTERS;
   muted?: boolean;
+  /** URL of an uploaded transparent image laid over the whole frame (stickers). */
+  overlay?: string;
 }
 
 const seconds = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
  * Cloudinary transformation for a video edit, one component per step, in this order:
- * trim, speed, rotation, mirror, 9:16 fill, filter, sound. Empty when nothing changes.
+ * trim, speed, rotation, mirror, 9:16 fill, filter, stickers, sound. Empty when nothing changes.
+ * `overlayId` is the Cloudinary public id of the stickers' image: stretched over the final frame, which has
+ * the same proportions, and not touched by the filter.
  */
-export function videoEditTransformation(edit: VideoEdit): string {
+export function videoEditTransformation(edit: VideoEdit, overlayId?: string): string {
   const steps: string[] = [];
   const trim = [edit.start && edit.start > 0 ? `so_${seconds(edit.start)}` : '', edit.end !== undefined ? `eo_${seconds(edit.end)}` : ''].filter(Boolean);
   if (trim.length) steps.push(trim.join(','));
@@ -51,6 +55,7 @@ export function videoEditTransformation(edit: VideoEdit): string {
   if (edit.flip) steps.push('a_hflip');
   if (edit.fill) steps.push('c_fill,ar_9:16');
   steps.push(...VIDEO_FILTERS[edit.filter ?? 'none']);
+  if (overlayId) steps.push(`l_${overlayId.replaceAll('/', ':')}`, 'c_scale,fl_relative,h_1.0,w_1.0', 'fl_layer_apply');
   if (edit.muted) steps.push('ac_none');
   return steps.join('/');
 }
@@ -138,13 +143,14 @@ export class StorageService {
    * H.264 conversion. Cloudinary starts preparing that version in the background right away.
    * Without Cloudinary the video cannot be edited and its URL is returned as is.
    */
-  async editVideo(key: string, url: string, edit: VideoEdit): Promise<string> {
-    const chain = videoEditTransformation(edit);
+  async editVideo(key: string, url: string, edit: VideoEdit, overlayKey?: string): Promise<string> {
     const marker = `/video/upload/${VIDEO_TRANSFORMATION}/`;
-    if (!chain || !this.cloud || !url.includes(marker)) {
-      if (chain && !this.cloud) this.logger.warn('Video edits need Cloudinary: the video is posted unedited.');
+    if (!this.cloud || !url.includes(marker)) {
+      if (videoEditTransformation(edit)) this.logger.warn('Video edits need Cloudinary: the video is posted unedited.');
       return url;
     }
+    const chain = videoEditTransformation(edit, overlayKey ? this.publicId(overlayKey) : undefined);
+    if (!chain) return url;
     const params: Record<string, string> = {
       eager: `${chain}/${VIDEO_TRANSFORMATION}/mp4`,
       eager_async: 'true',

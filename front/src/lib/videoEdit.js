@@ -13,11 +13,13 @@ export const VIDEO_FILTERS = [
 export const SPEEDS = [0.5, 1, 1.5, 2]
 export const MIN_LENGTH = 1 // secondes
 
-export const EMPTY_VIDEO_EDIT = { start: 0, end: null, speed: 1, rotate: 0, flip: false, fill: true, filter: 'none', muted: false }
+/** stickers : posés dans l'éditeur ; overlayImage : leur calque en PNG (data URL), importé à la publication. */
+export const EMPTY_VIDEO_EDIT = { start: 0, end: null, speed: 1, rotate: 0, flip: false, fill: true, filter: 'none', muted: false, stickers: [], overlayImage: null }
 
-/** Ce qui part au serveur : rien si la vidéo n'a pas été touchée. */
-export function videoEditPayload(edit, duration) {
+/** Ce qui part au serveur : rien si la vidéo n'a pas été touchée. `overlay` : URL du calque de stickers déjà importé. */
+export function videoEditPayload(edit, duration, overlay) {
   const out = {}
+  if (overlay) out.overlay = overlay
   if (edit.start > 0) out.start = Math.round(edit.start * 10) / 10
   if (edit.end != null && duration && edit.end < duration - 0.05) out.end = Math.round(edit.end * 10) / 10
   if (edit.speed !== 1) out.speed = edit.speed
