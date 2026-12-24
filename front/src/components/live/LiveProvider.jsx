@@ -53,17 +53,36 @@ function createIceBatcher(liveIdRef) {
   }
 }
 
-/**
- * Caméra demandée dans le format de l'écran : en hauteur (9:16) sur un téléphone tenu droit, pour que le live
- * remplisse l'écran sans recadrage. Le navigateur s'en approche au mieux.
- */
+/** Caméra en 720p ; son sens (hauteur ou largeur) est ensuite ajusté à l'écran par fitCameraToScreen. */
 function cameraConstraints(facingMode) {
-  const portrait = window.innerHeight >= window.innerWidth
-  return {
-    facingMode,
-    width: { ideal: portrait ? 720 : 1280 },
-    height: { ideal: portrait ? 1280 : 720 },
-    aspectRatio: { ideal: portrait ? 9 / 16 : 16 / 9 },
+  return { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } }
+}
+
+// Orientation de l'écran (pas la taille de la fenêtre : le clavier ouvert la réduit).
+const screenIsPortrait = () => {
+  const type = window.screen?.orientation?.type
+  return type ? type.startsWith('portrait') : window.screen.height >= window.screen.width
+}
+const trackIsPortrait = (track) => {
+  const { width, height } = track.getSettings()
+  return width && height ? height >= width : null
+}
+
+/**
+ * Le live prend la forme de l'appareil : image en hauteur sur un téléphone tenu droit, en largeur sinon.
+ * Selon le navigateur, largeur et hauteur demandées s'appliquent au capteur (en paysage) ou à l'écran :
+ * si l'image reçue n'est pas dans le sens de l'écran, on redemande avec les deux inversées.
+ */
+async function fitCameraToScreen(track) {
+  if (!track || track.readyState !== 'live') return
+  const want = screenIsPortrait()
+  const got = trackIsPortrait(track)
+  if (got === null || got === want) return
+  const { width, height } = track.getSettings()
+  try {
+    await track.applyConstraints({ width: { ideal: height }, height: { ideal: width } })
+  } catch {
+    // Caméra qui ne sait pas faire : l'image reste entière (fond flouté autour).
   }
 }
 
@@ -233,6 +252,18 @@ export default function LiveProvider({ children }) {
   // session : null | { role: 'host', phase: 'setup' | 'starting' | 'live', live? } | { role: 'viewer', phase: 'connecting' | 'watching', live }
   const [session, setSession] = useState(null)
   const [localStream, setLocalStream] = useState(null)
+  // Téléphone tourné pendant le live : l'image suit le nouveau sens de l'écran.
+  useEffect(() => {
+    if (!localStream) return undefined
+    const refit = () => fitCameraToScreen(localStream.getVideoTracks()[0])
+    const orientation = window.screen?.orientation
+    if (orientation) orientation.addEventListener('change', refit)
+    else window.addEventListener('orientationchange', refit)
+    return () => {
+      if (orientation) orientation.removeEventListener('change', refit)
+      else window.removeEventListener('orientationchange', refit)
+    }
+  }, [localStream])
   const [remoteStream, setRemoteStream] = useState(null)
   const [title, setTitle] = useState('')
   const [comments, setComments] = useState([])
@@ -309,6 +340,7 @@ export default function LiveProvider({ children }) {
       video: cameraConstraints(facingMode),
     })
     localRef.current?.getTracks().forEach((t) => t.stop())
+    await fitCameraToScreen(stream.getVideoTracks()[0])
     localRef.current = stream
     setLocalStream(stream)
     return stream
@@ -362,6 +394,7 @@ export default function LiveProvider({ children }) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(next) })
       const track = stream.getVideoTracks()[0]
+      await fitCameraToScreen(track)
       const old = localRef.current?.getVideoTracks()[0]
       peers.current.forEach((pc) => pc.getSenders().find((s) => s.track?.kind === 'video')?.replaceTrack(track))
       if (old) {
