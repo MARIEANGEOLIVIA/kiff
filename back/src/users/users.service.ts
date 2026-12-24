@@ -35,6 +35,7 @@ export function toMe(u: UserRow) {
     website: u.website,
     languages: u.languages,
     interests: u.interests,
+    wishes: u.wishes,
     visibility: { ...DEFAULT_VISIBILITY, ...u.visibility },
     emailVerified: u.emailVerified,
     hasPassword: Boolean(u.passwordHash),

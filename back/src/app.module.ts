@@ -7,6 +7,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AlbumModule } from './album/album.controller.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BusinessesModule } from './businesses/businesses.module.js';
 import { CallsModule } from './calls/calls.module.js';
 import { env } from './config/env.js';
 import { openDatabase } from './db/database.js';
@@ -77,6 +78,7 @@ class RateLimitModule {}
     NotificationsModule,
     CallsModule,
     LivesModule,
+    BusinessesModule,
   ],
 })
 export class AppModule {}

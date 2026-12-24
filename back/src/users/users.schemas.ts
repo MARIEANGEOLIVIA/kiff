@@ -40,6 +40,7 @@ export const updateProfileSchema = z
     website: z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Adresse web invalide.' }).max(120)]),
     languages: z.array(text(40)).max(20),
     interests: z.array(text(40)).max(30),
+    wishes: z.array(text(40)).max(30),
     visibility: z.object({ birthDate: visibility, gender: visibility, relationship: visibility, hometown: visibility }).partial(),
   })
   .partial();

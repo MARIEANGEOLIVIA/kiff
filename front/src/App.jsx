@@ -24,6 +24,9 @@ const Profile = lazy(() => import('./pages/Profile'))
 const MemberProfile = lazy(() => import('./pages/MemberProfile'))
 const Messages = lazy(() => import('./pages/Messages'))
 const Settings = lazy(() => import('./pages/Settings'))
+const Discover = lazy(() => import('./pages/Discover'))
+const Business = lazy(() => import('./pages/Business'))
+const BusinessDiscussion = lazy(() => import('./pages/BusinessDiscussion'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
@@ -52,6 +55,11 @@ export default function App() {
               <Route path="/evenements" element={<Events />} />
               <Route path="/photos" element={<Photos />} />
               <Route path="/parametres" element={<Settings />} />
+              {/* Entreprises et services : suggestions, carte, page, discussion avec la page. */}
+              <Route path="/decouvrir" element={<Discover />} />
+              <Route path="/decouvrir/:id" element={<Business />} />
+              <Route path="/decouvrir/:id/discussion" element={<BusinessDiscussion />} />
+              <Route path="/decouvrir/:id/discussion/:customerId" element={<BusinessDiscussion />} />
               <Route path="/profil" element={<Profile />} />
               <Route path="/profil/:handle" element={<MemberProfile />} />
               <Route path="/messages" element={<Messages />} />

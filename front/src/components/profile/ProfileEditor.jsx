@@ -47,7 +47,7 @@ function Visibility({ value, onChange, label }) {
 }
 
 /** Choix multiples sous forme de pastilles + saisie libre. */
-function TagPicker({ value, onChange, suggestions, max, placeholder }) {
+export function TagPicker({ value, onChange, suggestions, max, placeholder }) {
   const [custom, setCustom] = useState('')
   const toggle = (t) => onChange(value.includes(t) ? value.filter((v) => v !== t) : value.length >= max ? value : [...value, t])
   const add = () => {

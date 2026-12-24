@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 /*
  * Kiff database schema (PostgreSQL / Neon).
@@ -43,6 +43,8 @@ export const users = pgTable('users', {
   website: text().notNull().default(''),
   languages: text().array().notNull().default(sql`'{}'::text[]`),
   interests: text().array().notNull().default(sql`'{}'::text[]`),
+  // « Mes envies » of the Découvrir tab: business categories the member wants (restaurant, glacier...).
+  wishes: text().array().notNull().default(sql`'{}'::text[]`),
   visibility: jsonb().$type<ProfileVisibility>().notNull().default(DEFAULT_VISIBILITY),
   // Last time the member opened their notifications: newer ones are unread.
   notificationsSeenAt: timestamp('notifications_seen_at', { withTimezone: true }),
@@ -516,6 +518,125 @@ export const groupMessages = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('group_messages_group_idx').on(t.groupId, t.createdAt)],
+);
+
+/**
+ * Business pages (restaurant, glacier, site touristique...): run by a member, followed by others,
+ * suggested in Découvrir from the follower's interests and wishes.
+ */
+export const businesses = pgTable(
+  'businesses',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    category: text().notNull(),
+    description: text().notNull().default(''),
+    photo: text(),
+    cover: text(),
+    address: text().notNull().default(''),
+    city: text().notNull().default(''),
+    country: text().notNull().default(''),
+    // Position on the map, picked by the owner. Null: not shown on the map.
+    lat: doublePrecision(),
+    lng: doublePrecision(),
+    phone: text().notNull().default(''),
+    website: text().notNull().default(''),
+    hours: text().notNull().default(''),
+    // Interests it answers to (same words as the members' interests), used to match members.
+    tags: text().array().notNull().default(sql`'{}'::text[]`),
+    // ISO 4217 code; offer prices are in this currency's minor unit.
+    currency: text().notNull().default('XOF'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('businesses_owner_idx').on(t.ownerId), index('businesses_category_idx').on(t.category)],
+);
+
+export const businessFollows = pgTable(
+  'business_follows',
+  {
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.businessId, t.userId] }), index('business_follows_user_idx').on(t.userId)],
+);
+
+/** What a business offers: a dish, an ice cream, a guided tour... grouped by section on its page. */
+export const businessOffers = pgTable(
+  'business_offers',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    description: text().notNull().default(''),
+    section: text().notNull().default(''),
+    // In the business currency's minor unit (cents for EUR, francs for XOF).
+    price: integer().notNull(),
+    photo: text(),
+    available: boolean().notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index('business_offers_business_idx').on(t.businessId)],
+);
+
+export interface MenuItem {
+  offerId: string;
+  name: string;
+  description: string;
+  section: string;
+  price: number;
+  photo: string | null;
+}
+
+/** A menu sent in the chat: a snapshot of offers the customer ticks, like a poll. */
+export interface MenuCard {
+  title: string;
+  multiple: boolean;
+  currency: string;
+  items: MenuItem[];
+}
+
+/** The customer's answer to a menu: what they ticked, how many, and the total. */
+export interface OrderCard {
+  menuId: string;
+  currency: string;
+  items: { offerId: string; name: string; price: number; quantity: number }[];
+  total: number;
+  note: string;
+}
+
+/** One conversation per (business, customer): the customer writes to the page, the owner answers as the page. */
+export const businessMessages = pgTable(
+  'business_messages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // True when the page (its owner) wrote it.
+    fromBusiness: boolean('from_business').notNull(),
+    kind: text().$type<'text' | 'menu' | 'order'>().notNull().default('text'),
+    text: text().notNull().default(''),
+    menu: jsonb().$type<MenuCard>(),
+    order: jsonb().$type<OrderCard>(),
+    // Orders only: what the business answered.
+    status: text().$type<'pending' | 'accepted' | 'declined'>(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('business_messages_pair_idx').on(t.businessId, t.customerId, t.createdAt), index('business_messages_customer_idx').on(t.customerId)],
 );
 
 export type UserRow = typeof users.$inferSelect;

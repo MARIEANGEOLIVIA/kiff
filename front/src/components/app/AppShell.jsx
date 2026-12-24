@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  CalendarDays, Clapperboard, Flag, Home as HomeIcon, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
+  CalendarDays, Clapperboard, Compass, Flag, Home as HomeIcon, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
   Settings, SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
@@ -10,6 +10,7 @@ import CallProvider from '../calls/CallProvider'
 import LiveProvider from '../live/LiveProvider'
 import { refreshUnread, resetMessages, useMessages } from '../../lib/messages'
 import { resetGroups } from '../../lib/groups'
+import { refreshBusinessUnread, useBusinessUnread, watchBusinessUnread } from '../../lib/businesses'
 import { startRealtime, stopRealtime } from '../../lib/realtime'
 import { startNotifications, stopNotifications } from '../../lib/notifications'
 import { logout as apiLogout } from '../../lib/auth'
@@ -34,6 +35,7 @@ const NAV = [
   { to: '/home', label: 'Fil', icon: HomeIcon },
   { to: '/amis', label: 'Amis', icon: Users },
   { to: '/messages', label: 'Messages', icon: MessageCircle },
+  { to: '/decouvrir', label: 'Découvrir', icon: Compass },
   { to: '/loops', label: 'Loops', icon: Clapperboard },
   { to: '/parametres', label: 'Paramètres', icon: Settings },
 ]
@@ -204,12 +206,15 @@ export default function AppShell() {
   const me = person(ME_KEY)
   const requestCount = useDemo((s) => s.requests.length)
   const unreadMessages = useMessages((s) => s.unread)
-  const badge = (to) => (to === '/amis' ? requestCount : to === '/messages' ? unreadMessages : 0)
+  const unreadBusiness = useBusinessUnread()
+  const badge = (to) => (to === '/amis' ? requestCount : to === '/messages' ? unreadMessages : to === '/decouvrir' ? unreadBusiness : 0)
   const status = useDemo((s) => s.status)
 
   // Rechargement de la page : l'access token (en mémoire) est perdu, le cookie httpOnly en redonne un.
   useEffect(() => {
     let alive = true
+    // Messages des pages entreprises (Découvrir) : pastille de non-lus tenue à jour en direct.
+    const unwatchBusiness = watchBusinessUnread()
     ;(async () => {
       if (!getAccessToken() && !(await refreshSession())) {
         if (alive) navigate('/login', { replace: true })
@@ -221,9 +226,11 @@ export default function AppShell() {
       startRealtime()
       startNotifications()
       refreshUnread().catch(() => {})
+      refreshBusinessUnread().catch(() => {})
     })()
     return () => {
       alive = false
+      unwatchBusiness()
       stopRealtime()
       stopNotifications()
     }

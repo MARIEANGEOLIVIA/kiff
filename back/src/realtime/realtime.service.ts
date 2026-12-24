@@ -3,7 +3,7 @@ import { Subject } from 'rxjs';
 
 /** One event pushed to a member's open streams: a new message, messages read, a call signal. */
 export interface RealtimeEvent {
-  type: 'message' | 'message_update' | 'message_remove' | 'read' | 'call' | 'group_message' | 'group_message_update' | 'group_update' | 'group_removed' | 'live';
+  type: 'message' | 'message_update' | 'message_remove' | 'read' | 'call' | 'group_message' | 'group_message_update' | 'group_update' | 'group_removed' | 'live' | 'business_message' | 'business_message_update';
   data: unknown;
 }
 
