@@ -104,6 +104,12 @@ describe('Messages and calls (e2e)', () => {
       // An image is not a video, and only one source at a time.
       await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video: image }).expect(400);
       await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video, image }).expect(400);
+      // Edits are for videos only, and the cut stays under 10 s once sped up or slowed down.
+      await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ image, edit: { square: true } }).expect(400);
+      await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video, edit: { start: 0, end: 8, speed: 0.5 } }).expect(400);
+      // Without Cloudinary (tests), the edits cannot be applied: the sticker keeps the original video.
+      const edited = (await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video, edit: { end: 6, square: true, muted: true } }).expect(201)).body;
+      expect(edited).toMatchObject({ url: video, kind: 'video' });
       const created = (await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video }).expect(201)).body;
       expect(created).toMatchObject({ url: video, kind: 'video' });
 

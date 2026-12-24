@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { Check, FlipHorizontal2, Gauge, Pause, Play, RotateCcw, RotateCw, Scissors, Smile, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import KiffLoader from './KiffLoader'
-import { EMPTY_VIDEO_EDIT, MIN_LENGTH, SPEEDS, VIDEO_FILTERS } from '../../lib/videoEdit'
+import { EMPTY_VIDEO_EDIT, MIN_LENGTH, SPEEDS, STICKER_VIDEO_EDIT, VIDEO_FILTERS } from '../../lib/videoEdit'
 import { StickerOverlay, StickerTools } from './StickerLayer'
 import { renderStickerLayer } from '../../lib/stickerLayer'
 
@@ -14,14 +14,14 @@ const fmt = (t) => {
 
 /**
  * Lecture d'une vidéo avec ses modifications simulées dans le navigateur (coupe, vitesse, rotation,
- * miroir, cadre 9:16, filtre, son). Le cadre prend la place donnée par `box` ({ w, h } en px).
+ * miroir, cadre 9:16 ou carré, filtre, son). Le cadre prend la place donnée par `box` ({ w, h } en px).
  */
 export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, onRatio, className = '', children }) {
   const video = useRef(null)
   const [dims, setDims] = useState(null)
   const turned = edit.rotate % 180 !== 0
   const natural = dims ? (turned ? dims.h / dims.w : dims.w / dims.h) : 9 / 16
-  const ratio = edit.fill ? 9 / 16 : natural
+  const ratio = edit.square ? 1 : edit.fill ? 9 / 16 : natural
   const fit = box ? Math.min(box.w / ratio, box.h) : 0
   const frame = { w: fit * ratio, h: fit }
 
@@ -112,10 +112,21 @@ function useBox() {
  * cadre 9:16, filtre, son et stickers (pour masquer une partie). Rien n'est réencodé dans le navigateur :
  * `onDone(edit, duration)` renvoie les réglages, que le serveur fait appliquer par Cloudinary à la publication ;
  * les stickers y sont incrustés à partir de leur calque (edit.overlayImage).
+ *
+ * mode « sticker » (sticker vidéo des messages) : cadre carré ou original, sans le son, 10 s au plus
+ * (une vidéo plus longue est coupée à ses 10 premières secondes, à ajuster).
  */
-export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, onCancel }) {
-  const [edit, setEdit] = useState(initial)
+export const MAX_STICKER_SECONDS = 10
+
+export default function VideoEditor({ src, initial, mode = 'loop', onDone, onCancel }) {
+  const sticker = mode === 'sticker'
+  const blank = sticker ? STICKER_VIDEO_EDIT : EMPTY_VIDEO_EDIT
+  const [edit, setEdit] = useState(initial ?? blank)
   const [duration, setDuration] = useState(0)
+  const onMeta = (d) => {
+    setDuration(d)
+    if (sticker && d > MAX_STICKER_SECONDS) setEdit((e) => (e.end == null ? { ...e, end: e.start + MAX_STICKER_SECONDS } : e))
+  }
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [tab, setTab] = useState('trim')
@@ -142,6 +153,7 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
 
   const end = edit.end ?? duration
   const length = Math.max(0, end - edit.start) / edit.speed
+  const tooLong = sticker && length > MAX_STICKER_SECONDS + 0.05
 
   const tabs = [
     { id: 'trim', label: 'Couper', icon: Scissors },
@@ -167,18 +179,18 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
         <button type="button" onClick={onCancel} aria-label="Annuler" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10">
           <X />
         </button>
-        <h2 className="text-sm font-semibold">Modifier la vidéo</h2>
+        <h2 className="text-sm font-semibold">{sticker ? 'Créer un sticker vidéo' : 'Modifier la vidéo'}</h2>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => setEdit(EMPTY_VIDEO_EDIT)} className="rounded-full px-3 py-2 text-sm text-white/80 hover:bg-white/10">
+          <button type="button" onClick={() => setEdit(blank)} className="rounded-full px-3 py-2 text-sm text-white/80 hover:bg-white/10">
             Réinitialiser
           </button>
           <button
             type="button"
             onClick={() => onDone({ ...edit, overlayImage: edit.stickers.length ? renderStickerLayer(edit.stickers, ratio) : null }, duration)}
-            disabled={!duration}
+            disabled={!duration || tooLong}
             className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
           >
-            <Check size={16} /> Valider
+            <Check size={16} /> {sticker ? 'Créer' : 'Valider'}
           </button>
         </div>
       </header>
@@ -186,7 +198,7 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
       <div ref={stage} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-3">
         {box && (
           <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Lecture'} className="relative">
-            <EditedVideo src={src} edit={edit} box={box} playing={playing} onMeta={setDuration} onTime={setTime} onRatio={setRatio}>
+            <EditedVideo src={src} edit={edit} box={box} playing={playing} onMeta={onMeta} onTime={setTime} onRatio={setRatio}>
               <StickerOverlay stickers={edit.stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />
             </EditedVideo>
             {!playing && (
@@ -230,14 +242,25 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
                   <button type="button" onClick={() => setPlaying((p) => !p)} className="flex items-center gap-1 hover:text-white">
                     {playing ? <Pause size={12} /> : <Play size={12} />} {fmt(time)}
                   </button>
-                  <span>Durée du loop : {fmt(length)}</span>
+                  <span className={tooLong ? 'font-semibold text-red-400' : undefined}>
+                    {sticker ? `Durée du sticker : ${fmt(length)}${tooLong ? ` (${MAX_STICKER_SECONDS} s max)` : ''}` : `Durée du loop : ${fmt(length)}`}
+                  </span>
                 </p>
               </div>
             )}
             {tab === 'frame' && (
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <button type="button" onClick={() => patch({ fill: true })} aria-pressed={edit.fill} className={chip(edit.fill)}>Remplir 9:16</button>
-                <button type="button" onClick={() => patch({ fill: false })} aria-pressed={!edit.fill} className={chip(!edit.fill)}>Original</button>
+                {sticker ? (
+                  <>
+                    <button type="button" onClick={() => patch({ square: true })} aria-pressed={edit.square} className={chip(edit.square)}>Carré</button>
+                    <button type="button" onClick={() => patch({ square: false })} aria-pressed={!edit.square} className={chip(!edit.square)}>Original</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => patch({ fill: true })} aria-pressed={edit.fill} className={chip(edit.fill)}>Remplir 9:16</button>
+                    <button type="button" onClick={() => patch({ fill: false })} aria-pressed={!edit.fill} className={chip(!edit.fill)}>Original</button>
+                  </>
+                )}
                 <span className="mx-1 h-5 w-px bg-white/20" />
                 <button type="button" onClick={() => patch({ rotate: (edit.rotate + 270) % 360 })} aria-label="Tourner à gauche" className="grid h-8 w-8 place-items-center rounded-full bg-white/10 hover:bg-white/20">
                   <RotateCcw size={16} />
@@ -248,9 +271,12 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
                 <button type="button" onClick={() => patch({ flip: !edit.flip })} aria-label="Miroir" aria-pressed={edit.flip} className={`grid h-8 w-8 place-items-center rounded-full ${edit.flip ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}`}>
                   <FlipHorizontal2 size={16} />
                 </button>
-                <button type="button" onClick={() => patch({ muted: !edit.muted })} aria-pressed={edit.muted} className={`flex items-center gap-1.5 ${chip(edit.muted)}`}>
-                  {edit.muted ? <VolumeX size={14} /> : <Volume2 size={14} />} {edit.muted ? 'Sans son' : 'Son'}
-                </button>
+                {/* Un sticker vidéo est toujours sans le son. */}
+                {!sticker && (
+                  <button type="button" onClick={() => patch({ muted: !edit.muted })} aria-pressed={edit.muted} className={`flex items-center gap-1.5 ${chip(edit.muted)}`}>
+                    {edit.muted ? <VolumeX size={14} /> : <Volume2 size={14} />} {edit.muted ? 'Sans son' : 'Son'}
+                  </button>
+                )}
               </div>
             )}
             {tab === 'filter' && (
@@ -276,7 +302,7 @@ export default function VideoEditor({ src, initial = EMPTY_VIDEO_EDIT, onDone, o
             )}
             {tab === 'stickers' && <StickerTools stickers={edit.stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />}
           </div>
-          <p className="mt-2 text-center text-[11px] text-white/40">Les modifications sont appliquées à la publication : la vidéo peut mettre quelques secondes à apparaître.</p>
+          <p className="mt-2 text-center text-[11px] text-white/40">{sticker ? 'Les modifications sont appliquées à la création : le sticker peut mettre quelques secondes à apparaître.' : 'Les modifications sont appliquées à la publication : la vidéo peut mettre quelques secondes à apparaître.'}</p>
           <nav className="mt-2 grid grid-cols-5 gap-1">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button

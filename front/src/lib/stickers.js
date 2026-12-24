@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPost, apiUpload } from './api'
 import { uploadIfNeeded } from './store'
+import { videoEditPayload } from './videoEdit'
 
 /**
  * Stickers intégrés de Kiff : des petits personnages dessinés en SVG (components/messages/Stickers.jsx).
@@ -37,34 +38,18 @@ export async function createSticker(image) {
 }
 
 /* Stickers vidéo : une courte vidéo, lue en boucle et sans le son dans la conversation. */
-export const MAX_VIDEO_STICKER_SECONDS = 10
-export const MAX_VIDEO_STICKER_BYTES = 10 * 1024 * 1024
+/** Vidéo source d'un sticker : coupée ensuite à 10 s dans l'éditeur, elle peut être plus longue. */
+export const MAX_VIDEO_STICKER_BYTES = 30 * 1024 * 1024
 
-/** Durée d'une vidéo choisie, en secondes. */
-function videoSeconds(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file)
-    const v = document.createElement('video')
-    v.preload = 'metadata'
-    v.onloadedmetadata = () => {
-      URL.revokeObjectURL(url)
-      resolve(v.duration)
-    }
-    v.onerror = () => {
-      URL.revokeObjectURL(url)
-      reject(new Error('Vidéo illisible.'))
-    }
-    v.src = url
-  })
-}
-
-/** Vérifie la vidéo (10 s, 10 Mo), l'envoie au stockage et l'ajoute à « Mes stickers ». */
-export async function createVideoSticker(file) {
-  if (file.size > MAX_VIDEO_STICKER_BYTES) throw new Error('Vidéo trop lourde pour un sticker (10 Mo maximum).')
-  const seconds = await videoSeconds(file)
-  if (seconds > MAX_VIDEO_STICKER_SECONDS + 0.5) throw new Error(`Vidéo trop longue : ${MAX_VIDEO_STICKER_SECONDS} secondes maximum pour un sticker.`)
-  const { url } = await apiUpload(file, 'video')
-  return apiPost('/stickers', { video: url })
+/**
+ * Envoie la vidéo et ses réglages (coupe, carré, filtre, stickers…) choisis dans l'éditeur vidéo ;
+ * le serveur les fait appliquer par Cloudinary puis l'ajoute à « Mes stickers ».
+ */
+export async function createVideoSticker(file, edit, duration) {
+  if (file.size > MAX_VIDEO_STICKER_BYTES) throw new Error('Vidéo trop lourde pour un sticker (30 Mo maximum).')
+  const [{ url }, overlay] = await Promise.all([apiUpload(file, 'video'), edit.overlayImage ? uploadIfNeeded(edit.overlayImage) : undefined])
+  const payload = videoEditPayload(edit, duration, overlay)
+  return apiPost('/stickers', { video: url, ...(payload ? { edit: payload } : {}) })
 }
 
 /** Valeur de `sticker` d'un message qui porte un sticker vidéo. */

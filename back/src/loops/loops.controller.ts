@@ -2,33 +2,19 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import { mediaUrl, paginationQuery, uuidParam } from '../common/schemas.js';
-import { VIDEO_FILTERS } from '../media/storage.service.js';
+import { videoEditSchema } from '../media/video-edit.schema.js';
 import { musicSchema } from '../posts/posts.schemas.js';
 import { LoopsService } from './loops.service.js';
 
 export const MAX_CAPTION_LENGTH = 300;
 const caption = z.string().trim().max(MAX_CAPTION_LENGTH, `${MAX_CAPTION_LENGTH} caractères maximum.`);
-const videoEdit = z
-  .object({
-    start: z.number().min(0).max(3600).optional(),
-    end: z.number().min(0).max(3600).optional(),
-    speed: z.union([z.literal(0.5), z.literal(1), z.literal(1.5), z.literal(2)]).optional(),
-    rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(),
-    flip: z.boolean().optional(),
-    fill: z.boolean().optional(),
-    filter: z.enum(Object.keys(VIDEO_FILTERS) as [keyof typeof VIDEO_FILTERS]).optional(),
-    muted: z.boolean().optional(),
-    /** Transparent image (the author's upload) laid over the whole frame: stickers that hide parts of the video. */
-    overlay: mediaUrl.optional(),
-  })
-  .refine((e) => e.end === undefined || e.end - (e.start ?? 0) >= 1, 'La vidéo coupée doit durer au moins 1 seconde.');
 const createLoopSchema = z.object({
   kind: z.enum(['video', 'image']),
   src: mediaUrl,
   caption: caption.default(''),
   sound: z.string().trim().max(80).optional(),
   music: musicSchema.nullish(),
-  edit: videoEdit.optional(),
+  edit: videoEditSchema.optional(),
 });
 const updateLoopSchema = z.object({ caption });
 const repostSchema = z.object({ caption: caption.default('') });

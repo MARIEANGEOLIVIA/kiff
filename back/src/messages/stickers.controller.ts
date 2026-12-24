@@ -2,12 +2,15 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/co
 import { CurrentUser } from '@nestjs/authentication';
 import { z } from 'zod';
 import { mediaUrl, uuidParam } from '../common/schemas.js';
+import { videoEditSchema } from '../media/video-edit.schema.js';
 import { StickersService } from './stickers.service.js';
 
 /** A new sticker: an image or a short video the member uploaded, or a sticker received in a message (« Ajouter à mes stickers »). */
 const createSchema = z
-  .object({ image: mediaUrl.nullish(), video: mediaUrl.nullish(), fromMessageId: z.uuid().nullish() })
-  .refine((b) => [b.image, b.video, b.fromMessageId].filter(Boolean).length === 1, { message: 'Une image, une vidéo ou un message : un seul des trois.' });
+  // edit: cut, speed, square, filter, stickers... of a video sticker, applied by Cloudinary.
+  .object({ image: mediaUrl.nullish(), video: mediaUrl.nullish(), edit: videoEditSchema.optional(), fromMessageId: z.uuid().nullish() })
+  .refine((b) => [b.image, b.video, b.fromMessageId].filter(Boolean).length === 1, { message: 'Une image, une vidéo ou un message : un seul des trois.' })
+  .refine((b) => !b.edit || Boolean(b.video), { message: 'Seule une vidéo se modifie.' });
 
 @Controller('stickers')
 export class StickersController {

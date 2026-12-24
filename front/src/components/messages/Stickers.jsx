@@ -3,9 +3,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Plus, X } from 'lucide-react'
 import KiffLoader from '../ui/KiffLoader'
 import MediaEditor from '../ui/MediaEditor'
+import VideoEditor from '../ui/VideoEditor'
 import { ACCEPTED_IMAGES } from '../../lib/images'
 import { toast } from '../../lib/toast'
-import { STICKERS, createSticker, createVideoSticker, deleteSticker, fetchMyStickers, stickerById } from '../../lib/stickers'
+import { MAX_VIDEO_STICKER_BYTES, STICKERS, createSticker, createVideoSticker, deleteSticker, fetchMyStickers, stickerById } from '../../lib/stickers'
 
 const INK = '#2b2140'
 const EYE_L = 60
@@ -282,13 +283,17 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
   const [tab, setTab] = useState('kiff')
   const [mine, setMine] = useState(null) // null tant que la liste n'est pas chargée
   const [editing, setEditing] = useState(null) // photo ouverte dans l'éditeur
+  const [editingVideo, setEditingVideo] = useState(null) // { file, url } : vidéo ouverte dans l'éditeur vidéo
   const [busy, setBusy] = useState(false)
   const [manage, setManage] = useState(false)
   const editingRef = useRef(false)
   useEffect(() => {
-    editingRef.current = Boolean(editing)
-  }, [editing])
+    editingRef.current = Boolean(editing || editingVideo)
+  }, [editing, editingVideo])
   const cancelEdit = useCallback(() => setEditing(null), [])
+  const cancelVideo = useCallback(() => setEditingVideo(null), [])
+  // L'aperçu local de la vidéo est libéré quand l'éditeur se ferme.
+  useEffect(() => () => editingVideo && URL.revokeObjectURL(editingVideo.url), [editingVideo])
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && !editingRef.current && onClose()
@@ -315,11 +320,13 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
       })
   }, [tab, mine])
 
-  const create = async (image) => {
+  /** image : data URL de l'éditeur photo ; video : { file, edit, duration } de l'éditeur vidéo. */
+  const create = async (image, video) => {
     setEditing(null)
+    setEditingVideo(null)
     setBusy(true)
     try {
-      const sticker = await (image instanceof File ? createVideoSticker(image) : createSticker(image))
+      const sticker = await (video ? createVideoSticker(video.file, video.edit, video.duration) : createSticker(image))
       setMine((list) => [sticker, ...(list ?? []).filter((x) => x.id !== sticker.id)])
       toast('Sticker ajouté à vos stickers')
     } catch (err) {
@@ -427,7 +434,7 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
               </div>
             ))}
             {mine?.length === 0 && (
-              <p className="col-span-3 self-center px-2 text-xs text-muted">Créez vos propres stickers à partir d’une photo ou d’une courte vidéo (10 s) : touchez +.</p>
+              <p className="col-span-3 self-center px-2 text-xs text-muted">Créez vos propres stickers à partir d’une photo ou d’une vidéo (10 s une fois coupée) : touchez +.</p>
             )}
           </div>
         )}
@@ -441,14 +448,24 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (!file) return
-          // Une vidéo devient un sticker telle quelle ; une photo passe par l'éditeur (détourage, recadrage).
-          if (file.type.startsWith('video/')) create(file)
-          else setEditing(file)
+          // Une photo passe par l'éditeur photo (détourage, recadrage), une vidéo par l'éditeur vidéo (coupe, carré, filtres…).
+          if (!file.type.startsWith('video/')) return setEditing(file)
+          if (file.size > MAX_VIDEO_STICKER_BYTES) return toast('Vidéo trop lourde pour un sticker (30 Mo maximum).', { tone: 'error' })
+          setEditingVideo({ file, url: URL.createObjectURL(file) })
         }}
       />
       <AnimatePresence>
         {editing && (
           <MediaEditor file={editing} defaultRatio="1:1" transparent title="Créer un sticker" confirmLabel="Créer" onDone={create} onCancel={cancelEdit} />
+        )}
+        {editingVideo && (
+          <VideoEditor
+            key={editingVideo.url}
+            src={editingVideo.url}
+            mode="sticker"
+            onDone={(edit, duration) => create(null, { file: editingVideo.file, edit, duration })}
+            onCancel={cancelVideo}
+          />
         )}
       </AnimatePresence>
     </motion.div>

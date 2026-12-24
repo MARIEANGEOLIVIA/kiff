@@ -36,6 +36,8 @@ describe('StorageService with Cloudinary', () => {
       'so_1.2,eo_6/e_accelerate:100/a_90/a_hflip/c_fill,ar_9:16/e_saturation:-100/e_contrast:15/ac_none',
     );
     expect(videoEditTransformation({ speed: 0.5 })).toBe('e_accelerate:-50');
+    // Video stickers: a square crop, which wins over the 9:16 fill.
+    expect(videoEditTransformation({ square: true, fill: true, muted: true })).toBe('c_fill,ar_1:1/ac_none');
     // Stickers: an image layer stretched over the final frame, after the filter, before the sound.
     expect(videoEditTransformation({ fill: true, filter: 'mono', muted: true }, 'kiff/images/u1/s')).toBe(
       'c_fill,ar_9:16/e_saturation:-100/e_contrast:15/l_kiff:images:u1:s/c_scale,fl_relative,h_1.0,w_1.0/fl_layer_apply/ac_none',

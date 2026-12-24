@@ -31,6 +31,8 @@ export interface VideoEdit {
   rotate?: 0 | 90 | 180 | 270;
   flip?: boolean;
   fill?: boolean;
+  /** Square crop (video stickers); wins over fill. */
+  square?: boolean;
   filter?: keyof typeof VIDEO_FILTERS;
   muted?: boolean;
   /** URL of an uploaded transparent image laid over the whole frame (stickers). */
@@ -53,7 +55,8 @@ export function videoEditTransformation(edit: VideoEdit, overlayId?: string): st
   if (edit.speed && edit.speed !== 1) steps.push(`e_accelerate:${Math.round((edit.speed - 1) * 100)}`);
   if (edit.rotate) steps.push(`a_${edit.rotate}`);
   if (edit.flip) steps.push('a_hflip');
-  if (edit.fill) steps.push('c_fill,ar_9:16');
+  if (edit.square) steps.push('c_fill,ar_1:1');
+  else if (edit.fill) steps.push('c_fill,ar_9:16');
   steps.push(...VIDEO_FILTERS[edit.filter ?? 'none']);
   if (overlayId) steps.push(`l_${overlayId.replaceAll('/', ':')}`, 'c_scale,fl_relative,h_1.0,w_1.0', 'fl_layer_apply');
   if (edit.muted) steps.push('ac_none');

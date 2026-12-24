@@ -3,10 +3,14 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, count, desc, eq, or } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { customStickers, media, messages } from '../db/schema.js';
+import { MediaService } from '../media/media.service.js';
+import type { VideoEdit } from '../media/storage.service.js';
 
 export const MAX_CUSTOM_STICKERS = 100;
-/** Video stickers stay small: they play in a loop in every conversation that shows them. */
-export const MAX_VIDEO_STICKER_BYTES = 10 * 1024 * 1024;
+/** Source video of a sticker: it is cut down to MAX_VIDEO_STICKER_SECONDS, so it may be longer than that. */
+export const MAX_VIDEO_STICKER_BYTES = 30 * 1024 * 1024;
+/** A video sticker plays in a loop in every conversation that shows it: it stays short. */
+export const MAX_VIDEO_STICKER_SECONDS = 10;
 
 /** Value of messages.sticker for one of the members' own stickers. */
 export const customStickerId = (kind: 'image' | 'video') => (kind === 'video' ? 'custom-video' : 'custom');
@@ -17,7 +21,10 @@ export const customStickerId = (kind: 'image' | 'video') => (kind === 'video' ? 
  */
 @Injectable()
 export class StickersService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly mediaService: MediaService,
+  ) {}
 
   async list(userId: string) {
     const rows = await this.db
@@ -28,11 +35,11 @@ export class StickersService {
     return rows;
   }
 
-  async create(userId: string, input: { image?: string | null; video?: string | null; fromMessageId?: string | null }) {
+  async create(userId: string, input: { image?: string | null; video?: string | null; edit?: VideoEdit; fromMessageId?: string | null }) {
     const { url, kind } = input.fromMessageId
       ? await this.receivedSticker(userId, input.fromMessageId)
       : input.video
-        ? { url: await this.ownFile(userId, input.video, 'video'), kind: 'video' as const }
+        ? { url: await this.ownVideo(userId, input.video, input.edit), kind: 'video' as const }
         : { url: await this.ownFile(userId, input.image!, 'image'), kind: 'image' as const };
     const [{ n }] = (await this.db.select({ n: count() }).from(customStickers).where(eq(customStickers.ownerId, userId))) as [{ n: number }];
     if (Number(n) >= MAX_CUSTOM_STICKERS) throw new BadRequestException(`${MAX_CUSTOM_STICKERS} stickers maximum : supprimez-en un d’abord.`);
@@ -62,8 +69,21 @@ export class StickersService {
       .where(and(eq(media.url, url), eq(media.ownerId, userId)))
       .limit(1);
     if (!file?.mime.startsWith(`${kind}/`)) throw new BadRequestException(kind === 'video' ? 'Importez d’abord la vidéo (POST /media).' : 'Importez d’abord l’image (POST /media).');
-    if (kind === 'video' && file.size > MAX_VIDEO_STICKER_BYTES) throw new BadRequestException('Vidéo trop lourde pour un sticker (10 Mo maximum).');
+    if (kind === 'video' && file.size > MAX_VIDEO_STICKER_BYTES) throw new BadRequestException('Vidéo trop lourde pour un sticker (30 Mo maximum).');
     return url;
+  }
+
+  /**
+   * The member's own video, with its edits applied by Cloudinary (a transformed URL of the upload).
+   * A cut (start/end) longer than MAX_VIDEO_STICKER_SECONDS, once sped up or slowed down, is refused.
+   */
+  private async ownVideo(userId: string, url: string, edit?: VideoEdit) {
+    await this.ownFile(userId, url, 'video');
+    if (!edit) return url;
+    if (edit.end !== undefined && (edit.end - (edit.start ?? 0)) / (edit.speed ?? 1) > MAX_VIDEO_STICKER_SECONDS + 0.5) {
+      throw new BadRequestException(`Un sticker vidéo dure ${MAX_VIDEO_STICKER_SECONDS} secondes maximum.`);
+    }
+    return this.mediaService.editVideo(userId, url, edit);
   }
 
   /** A custom sticker from a message of one of the member's conversations. */
