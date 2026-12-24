@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Send, SmilePlus, Trash2, UserMinus, UserX } from 'lucide-react'
 import Avatar from '../ui/Avatar'
+import ExpandableText from '../ui/ExpandableText'
 import ProfileLink from '../ui/ProfileLink'
 import Menu from '../ui/Menu'
 import ConfirmDialog from '../ui/ConfirmDialog'
@@ -240,7 +241,7 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
         <Menu label={`Options de la publication de ${author.first}`} icon={MoreHorizontal} items={items} />
       </header>
 
-      {post.text && <p className="mt-3 whitespace-pre-line break-words text-[15px] text-fg">{post.text}</p>}
+      {post.text && <ExpandableText text={post.text} className="mt-3 text-[15px] text-fg" />}
       <Photos post={post} />
       <PostMusic music={post.music} />
       <TaggedLine tags={post.tags} />

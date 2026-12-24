@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  CalendarDays, Clapperboard, Compass, Flag, Home as HomeIcon, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
+  CalendarDays, Clapperboard, Compass, Flag, Home as HomeIcon, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
   Settings, SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
@@ -35,9 +35,8 @@ const NAV = [
   { to: '/home', label: 'Fil', icon: HomeIcon },
   { to: '/amis', label: 'Amis', icon: Users },
   { to: '/messages', label: 'Messages', icon: MessageCircle },
-  { to: '/decouvrir', label: 'Découvrir', icon: Compass },
   { to: '/loops', label: 'Loops', icon: Clapperboard },
-  { to: '/parametres', label: 'Paramètres', icon: Settings },
+  { to: '/decouvrir', label: 'Découvrir', icon: Compass },
 ]
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -284,7 +283,15 @@ export default function AppShell() {
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
             <NotificationsMenu />
-            <Menu label="Aide" icon={LifeBuoy} buttonClassName="h-10 w-10" items={[{ label: 'Signaler un problème', icon: Flag, onSelect: reportProblem }]} />
+            {/* Paramètres ici ; « Signaler un problème » reste dans le menu du profil. */}
+            <NavLink
+              to="/parametres"
+              aria-label="Paramètres"
+              title="Paramètres"
+              className={({ isActive }) => `grid h-10 w-10 place-items-center rounded-full transition hover:bg-surface ${isActive ? 'text-primary' : 'text-fg'}`}
+            >
+              <Settings size={20} />
+            </NavLink>
             <Menu
               label="Menu du profil"
               trigger={<Avatar person={me} size="h-8 w-8" />}

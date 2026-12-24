@@ -4,6 +4,7 @@ import { ArrowLeft, Clock, EyeOff, Globe, LocateFixed, MapPin, MessageCircle, Mo
 import { Empty, Tabs } from '../components/app/PageHeader'
 import KiffLoader from '../components/ui/KiffLoader'
 import Avatar from '../components/ui/Avatar'
+import ExpandableText from '../components/ui/ExpandableText'
 import Menu from '../components/ui/Menu'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import BusinessMap from '../components/business/BusinessMap'
@@ -268,7 +269,7 @@ function BusinessPage({ id }) {
             <cat.icon size={14} /> {cat.label}
             {business.city && <> · {business.city}</>} · {business.followers} abonné{business.followers > 1 ? 's' : ''}
           </p>
-          {business.description && <p className="mt-3 whitespace-pre-line text-sm text-fg/90">{business.description}</p>}
+          {business.description && <ExpandableText text={business.description} lines={4} className="mt-3 text-sm text-fg/90" />}
           {business.tags.length > 0 && (
             <p className="mt-3 flex flex-wrap gap-1.5">
               {business.tags.map((t) => (

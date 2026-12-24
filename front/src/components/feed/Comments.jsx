@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Flag, MoreHorizontal, Pencil, SendHorizontal, Trash2 } from 'lucide-react'
+import ExpandableText from '../ui/ExpandableText'
 import Avatar from '../ui/Avatar'
 import ProfileLink from '../ui/ProfileLink'
 import Menu from '../ui/Menu'
@@ -108,7 +109,7 @@ function Comment({ postId, postAuthor, comment, now, onReply }) {
           <ReplyTag replyTo={comment.replyTo} />
           <div className="inline-block max-w-full rounded-2xl bg-surface-strong px-3.5 py-2">
             <ProfileLink person={author} className="block text-sm font-semibold text-fg hover:underline">{author.name}</ProfileLink>
-            <p className="whitespace-pre-line break-words text-sm text-fg">{comment.text}</p>
+            <ExpandableText text={comment.text} lines={4} className="text-sm text-fg" buttonClassName="text-xs text-muted hover:text-fg" />
           </div>
           <p className="mt-0.5 flex items-center gap-2 px-2 text-[11px] text-muted">
             <span>

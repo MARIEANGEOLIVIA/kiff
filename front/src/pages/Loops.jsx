@@ -12,6 +12,7 @@ import Menu from '../components/ui/Menu'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import MediaEditor from '../components/ui/MediaEditor'
+import ExpandableText from '../components/ui/ExpandableText'
 import { ReplyTag, ReplyingBanner } from '../components/feed/CommentReply'
 import VideoEditor, { EditedVideo } from '../components/ui/VideoEditor'
 import { EMPTY_VIDEO_EDIT, videoEditPayload } from '../lib/videoEdit'
@@ -282,7 +283,7 @@ function LoopComments({ loop }) {
                     <ReplyTag replyTo={c.replyTo} />
                     <div className="inline-block max-w-full rounded-2xl bg-surface-strong px-3.5 py-2">
                       <ProfileLink person={author} className="block text-sm font-semibold text-fg hover:underline">{mine ? 'Vous' : author.name}</ProfileLink>
-                      <p className="whitespace-pre-line break-words text-sm text-fg">{c.text}</p>
+                      <ExpandableText text={c.text} lines={4} className="text-sm text-fg" buttonClassName="text-xs text-muted hover:text-fg" />
                     </div>
                     <p className="mt-0.5 flex items-center gap-2 px-2 text-[11px] text-muted">
                       <span>{timeAgo(c.createdAt, now)}</span>
@@ -574,7 +575,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
           <p className="font-semibold drop-shadow">
             {mine ? 'Vous' : <ProfileLink person={author} className="hover:underline">{author.name}</ProfileLink>} <span className="font-normal opacity-80">· {timeAgo(loop.createdAt, now)}</span>
           </p>
-          {loop.caption && <p className="mt-1 line-clamp-3 text-sm drop-shadow">{loop.caption}</p>}
+          {loop.caption && <ExpandableText text={loop.caption} lines={3} className="mt-1 max-h-[45svh] overflow-y-auto text-sm drop-shadow" buttonClassName="text-white/80 hover:text-white" />}
           <p className="mt-2 flex items-center gap-1.5 text-xs opacity-90">
             <Music2 size={13} /> {loop.sound} · {formatCount(loop.views)} vues
           </p>
