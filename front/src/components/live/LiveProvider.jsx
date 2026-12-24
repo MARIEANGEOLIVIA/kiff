@@ -53,8 +53,26 @@ function createIceBatcher(liveIdRef) {
   }
 }
 
+/**
+ * Image du live. Une caméra qui filme dans un autre format que l'écran (webcam 16:9 sur un écran portrait)
+ * est montrée en entier, sans recadrage ; si les formats sont proches, elle remplit l'écran.
+ */
 function LiveVideo({ stream, muted = false, mirror = false, onBlocked }) {
   const ref = useRef(null)
+  const [fit, setFit] = useState('cover')
+  const measure = () => {
+    const el = ref.current
+    if (!el?.videoWidth || !el.clientHeight) return
+    const ratio = el.videoWidth / el.videoHeight / (el.clientWidth / el.clientHeight)
+    setFit(ratio > 1.2 || ratio < 1 / 1.2 ? 'contain' : 'cover')
+  }
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => {
     const el = ref.current
     if (!el || el.srcObject === stream) return
@@ -64,7 +82,17 @@ function LiveVideo({ stream, muted = false, mirror = false, onBlocked }) {
   useEffect(() => {
     if (ref.current) ref.current.muted = muted
   }, [muted])
-  return <video ref={ref} autoPlay playsInline muted={muted} className={`absolute inset-0 h-full w-full object-cover ${mirror ? '-scale-x-100' : ''}`} />
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      muted={muted}
+      onLoadedMetadata={measure}
+      onResize={measure}
+      className={`absolute inset-0 h-full w-full bg-black ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${mirror ? '-scale-x-100' : ''}`}
+    />
+  )
 }
 
 function IconButton({ onClick, label, active, children, className = '' }) {

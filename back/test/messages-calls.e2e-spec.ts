@@ -98,6 +98,21 @@ describe('Messages and calls (e2e)', () => {
       await ctx.http.delete(`${API}/stickers/${kept.body.id}`).set(awa.auth).expect(404);
     });
 
+    it('makes video stickers from own short videos, sends them and keeps a received one as a video', async () => {
+      const video = (await ctx.http.post(`${API}/media`).query({ kind: 'video' }).set(awa.auth).attach('file', MP4, { filename: 'a.mp4', contentType: 'video/mp4' }).expect(201)).body.url;
+      const image = await uploadImage(ctx, awa);
+      // An image is not a video, and only one source at a time.
+      await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video: image }).expect(400);
+      await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video, image }).expect(400);
+      const created = (await ctx.http.post(`${API}/stickers`).set(awa.auth).send({ video }).expect(201)).body;
+      expect(created).toMatchObject({ url: video, kind: 'video' });
+
+      const sent = (await ctx.http.post(`${API}/messages/${kofi.id}`).set(awa.auth).send({ customStickerId: created.id }).expect(201)).body;
+      expect(sent).toMatchObject({ sticker: 'custom-video', stickerUrl: video });
+      const kept = (await ctx.http.post(`${API}/stickers`).set(kofi.auth).send({ fromMessageId: sent.id }).expect(201)).body;
+      expect(kept).toMatchObject({ url: video, kind: 'video' });
+    });
+
     it('replies to a particular message, edits and deletes (for everyone or for me), live on both sides', async () => {
       const kofiStream = listen(kofi);
       const send = (from: TestUser, to: TestUser, body: object) => ctx.http.post(`${API}/messages/${to.id}`).set(from.auth).send(body);

@@ -45,6 +45,8 @@ export const users = pgTable('users', {
   interests: text().array().notNull().default(sql`'{}'::text[]`),
   // « Mes envies » of the Découvrir tab: business categories the member wants (restaurant, glacier...).
   wishes: text().array().notNull().default(sql`'{}'::text[]`),
+  // Others may republish the member's loops and stories (Paramètres). Off until they turn it on.
+  allowReposts: boolean('allow_reposts').notNull().default(false),
   visibility: jsonb().$type<ProfileVisibility>().notNull().default(DEFAULT_VISIBILITY),
   // Last time the member opened their notifications: newer ones are unread.
   notificationsSeenAt: timestamp('notifications_seen_at', { withTimezone: true }),
@@ -189,9 +191,11 @@ export const stories = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     photo: text().notNull(),
+    // Republished story: the original (deleted with it). The photo stays the original author's file.
+    repostOfId: uuid('repost_of_id').references((): AnyPgColumn => stories.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
   },
-  (t) => [index('stories_created_idx').on(t.createdAt)],
+  (t) => [index('stories_created_idx').on(t.createdAt), unique('stories_repost_once').on(t.authorId, t.repostOfId)],
 );
 
 export const storyViews = pgTable(
@@ -254,9 +258,11 @@ export const loops = pgTable(
     /** Song played over the loop, same shape as a post's music. */
     music: jsonb().$type<PostMusic>(),
     views: integer().notNull().default(0),
+    // Republished loop: the original (deleted with it). src and music stay the original author's files.
+    repostOfId: uuid('repost_of_id').references((): AnyPgColumn => loops.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
   },
-  (t) => [index('loops_created_idx').on(t.createdAt)],
+  (t) => [index('loops_created_idx').on(t.createdAt), unique('loops_repost_once').on(t.authorId, t.repostOfId)],
 );
 
 export const loopLikes = pgTable(
@@ -466,6 +472,8 @@ export const customStickers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     url: text().notNull(),
+    // A short looping video (no sound) or an image. In a message, a video sticker is sticker = 'custom-video'.
+    kind: text().$type<'image' | 'video'>().notNull().default('image'),
     createdAt: createdAt(),
   },
   (t) => [index('custom_stickers_owner_idx').on(t.ownerId, t.createdAt)],

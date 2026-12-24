@@ -41,6 +41,7 @@ export const updateProfileSchema = z
     languages: z.array(text(40)).max(20),
     interests: z.array(text(40)).max(30),
     wishes: z.array(text(40)).max(30),
+    allowReposts: z.boolean(),
     visibility: z.object({ birthDate: visibility, gender: visibility, relationship: visibility, hometown: visibility }).partial(),
   })
   .partial();

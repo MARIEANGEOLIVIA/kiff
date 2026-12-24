@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import {
-  ChevronRight, Eye, EyeOff, Flag, Image, KeyRound, LogOut, Monitor, Moon, Shield, Sun, Trash2, UserCircle, UserX,
+  ChevronRight, Eye, EyeOff, Flag, Image, KeyRound, LogOut, Monitor, Moon, Repeat2, Shield, Sun, Trash2, UserCircle, UserX,
 } from 'lucide-react'
 import PageHeader from '../components/app/PageHeader'
 import Avatar from '../components/ui/Avatar'
@@ -13,7 +13,7 @@ import { changePassword, deleteAccount, logoutEverywhere } from '../lib/auth'
 import { PASSWORD_RULES } from '../lib/passwordRules'
 import { loadBlocked, unblockUser } from '../lib/reports'
 import { useReport } from '../lib/reportContext'
-import { DEFAULT_AVATAR, ME_KEY, person } from '../lib/store'
+import { DEFAULT_AVATAR, ME_KEY, person, updateProfile, useDemo } from '../lib/store'
 import { useTheme } from '../lib/theme'
 import { toast } from '../lib/toast'
 
@@ -45,6 +45,36 @@ function Row({ icon: Icon, label, hint, to, onClick, danger = false, right }) {
   if (to) return <Link to={to} className={`${cls} hover:bg-surface-strong`}>{body}</Link>
   if (onClick) return <button type="button" onClick={onClick} className={`${cls} hover:bg-surface-strong`}>{body}</button>
   return <div className={cls}>{body}</div>
+}
+
+/** Interrupteur : autoriser les autres membres à republier mes loops et stories. */
+function RepostSwitch() {
+  const allowed = useDemo((s) => Boolean(s.profile.allowReposts))
+  const [busy, setBusy] = useState(false)
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      await updateProfile({ allowReposts: !allowed })
+      toast(allowed ? 'Republication désactivée' : 'Republication activée')
+    } catch (err) {
+      toast(err.message, { tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={allowed}
+      aria-label="Autoriser la republication"
+      disabled={busy}
+      onClick={toggle}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-60 ${allowed ? 'bg-primary' : 'bg-surface-strong'}`}
+    >
+      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${allowed ? 'left-6' : 'left-1'}`} />
+    </button>
+  )
 }
 
 /** Choix du thème : clair ou sombre. */
@@ -261,6 +291,12 @@ export default function Settings() {
           label="Comptes bloqués"
           hint={blocked.length ? `${blocked.length} compte${blocked.length > 1 ? 's' : ''}` : 'Aucun'}
           onClick={() => setDialog('blocked')}
+        />
+        <Row
+          icon={Repeat2}
+          label="Autoriser la republication"
+          hint="Vos amis et les autres membres peuvent republier vos loops et stories, à votre nom"
+          right={<RepostSwitch />}
         />
         <Row icon={Shield} label="Qui voit mes informations" hint="Réglable sur chaque info de votre profil" to="/profil" />
       </Section>

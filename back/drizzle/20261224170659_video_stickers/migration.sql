@@ -1,0 +1,1 @@
+ALTER TABLE "custom_stickers" ADD COLUMN "kind" text DEFAULT 'image' NOT NULL;

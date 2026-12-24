@@ -31,6 +31,7 @@ const createLoopSchema = z.object({
   edit: videoEdit.optional(),
 });
 const updateLoopSchema = z.object({ caption });
+const repostSchema = z.object({ caption: caption.default('') });
 const listQuery = paginationQuery.extend({ view: z.enum(['all', 'mine', 'saved', 'user']).default('all'), userId: z.uuid().optional() });
 export const MAX_LOOP_COMMENT_LENGTH = 500;
 const commentSchema = z.object({
@@ -51,6 +52,12 @@ export class LoopsController {
   @Post()
   create(@CurrentUser('id') userId: string, @Body({ schema: createLoopSchema }) body: z.infer<typeof createLoopSchema>) {
     return this.loopsService.create(userId, body);
+  }
+
+  /** Republish someone's loop (if its author allows it): a new loop of the member, credited to the author. */
+  @Post(':id/repost')
+  repost(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: repostSchema }) body: z.infer<typeof repostSchema>) {
+    return this.loopsService.repost(userId, id, body.caption);
   }
 
   @Patch(':id')

@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle
 import { personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
+import { customStickerId } from './stickers.service.js';
 import { type CallLog, type MessageRow, type StoryRef, customStickers, messages, users } from '../db/schema.js';
 import { GroupsService } from '../groups/groups.service.js';
 import { MediaService } from '../media/media.service.js';
@@ -263,16 +264,16 @@ export class MessagesService {
     return this.deliver(row!);
   }
 
-  /** One of the sender's own stickers: its image goes with the message, so it stays even if the sticker is deleted. */
+  /** One of the sender's own stickers (image or video): its image goes with the message, so it stays even if the sticker is deleted. */
   private async sendCustomSticker(userId: string, otherId: string, stickerId: string, replyToId: string | null) {
     const [sticker] = await this.db
-      .select({ url: customStickers.url })
+      .select({ url: customStickers.url, kind: customStickers.kind })
       .from(customStickers)
       .where(and(eq(customStickers.id, stickerId), eq(customStickers.ownerId, userId)))
       .limit(1);
     if (!sticker) throw new NotFoundException('Sticker introuvable.');
     await this.assertCanTalk(userId, otherId);
-    const [row] = await this.db.insert(messages).values({ senderId: userId, recipientId: otherId, sticker: 'custom', stickerUrl: sticker.url, replyToId }).returning();
+    const [row] = await this.db.insert(messages).values({ senderId: userId, recipientId: otherId, sticker: customStickerId(sticker.kind), stickerUrl: sticker.url, replyToId }).returning();
     return this.deliver(row!);
   }
 

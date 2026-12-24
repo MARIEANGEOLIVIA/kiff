@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0051f2d7-a31e-4779-b3a5-923defd97a36",
+  "prevIds": [
+    "3753901e-c67d-4960-aedb-1ba167643098"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "custom_stickers",
+        "kind"
+      ],
+      "writes": [
+        "s|col|public.custom_stickers.kind",
+        "n|col|public.custom_stickers.kind",
+        "e|col|public.custom_stickers.kind"
+      ],
+      "reads": [
+        "n|tbl|public.custom_stickers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_stickers",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'image'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

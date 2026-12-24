@@ -6,6 +6,7 @@ import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
 import { customStickers, groupMembers, groupMessages, groups } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
+import { customStickerId } from '../messages/stickers.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { RelationsService } from '../social/relations.service.js';
 
@@ -265,12 +266,12 @@ export class GroupsService {
     const values: typeof groupMessages.$inferInsert = { groupId: id, senderId: userId, replyToId };
     if (body.customStickerId) {
       const [sticker] = await this.db
-        .select({ url: customStickers.url })
+        .select({ url: customStickers.url, kind: customStickers.kind })
         .from(customStickers)
         .where(and(eq(customStickers.id, body.customStickerId), eq(customStickers.ownerId, userId)))
         .limit(1);
       if (!sticker) throw new NotFoundException('Sticker introuvable.');
-      Object.assign(values, { sticker: 'custom', stickerUrl: sticker.url });
+      Object.assign(values, { sticker: customStickerId(sticker.kind), stickerUrl: sticker.url });
     } else if (body.sticker) {
       values.sticker = body.sticker;
     } else {

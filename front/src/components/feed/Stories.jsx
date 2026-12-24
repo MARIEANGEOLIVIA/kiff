@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Plus, SendHorizontal, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Repeat2, SendHorizontal, Trash2, X } from 'lucide-react'
 import KiffLoader from '../ui/KiffLoader'
 import Avatar from '../ui/Avatar'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import MediaEditor from '../ui/MediaEditor'
-import { ME_KEY, activeStories, addStory, deleteStory, markStorySeen, person, useDemo } from '../../lib/store'
+import { ME_KEY, activeStories, addStory, deleteStory, markStorySeen, person, repostStory, useDemo } from '../../lib/store'
 import { ACCEPTED_IMAGES } from '../../lib/images'
 import { timeAgo } from '../../lib/format'
 import { toast } from '../../lib/toast'
@@ -238,8 +238,23 @@ function Viewer({ groups, start, now, onClose }) {
           <Avatar person={author} size="h-9 w-9" />
           <p className="flex-1 text-sm leading-tight">
             <span className="font-semibold">{mine ? 'Votre story' : author.name}</span>
-            <span className="block text-xs opacity-80">{timeAgo(story.createdAt, now)}</span>
+            <span className="block text-xs opacity-80">
+              {timeAgo(story.createdAt, now)}
+              {story.repostOf && <> · Republiée de {person(story.repostOf.author).name}</>}
+            </span>
           </p>
+          {!mine && story.canRepost && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => repostStory(story.id).then(() => toast('Story republiée dans vos stories'), (e) => toast(e.message, { tone: 'error' }))}
+              aria-label="Republier dans mes stories"
+              title="Republier dans mes stories"
+              className="grid h-10 w-10 place-items-center rounded-full bg-black/30 transition hover:bg-black/50"
+            >
+              <Repeat2 size={18} />
+            </button>
+          )}
           {mine && (
             <button
               type="button"

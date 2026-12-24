@@ -1,0 +1,273 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3753901e-c67d-4960-aedb-1ba167643098",
+  "prevIds": [
+    "6209f4f2-053c-47ed-be5c-c2d693c47720"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "loops",
+        "repost_of_id"
+      ],
+      "writes": [
+        "s|col|public.loops.repost_of_id",
+        "n|col|public.loops.repost_of_id",
+        "e|col|public.loops.repost_of_id"
+      ],
+      "reads": [
+        "n|tbl|public.loops",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "stories",
+        "repost_of_id"
+      ],
+      "writes": [
+        "s|col|public.stories.repost_of_id",
+        "n|col|public.stories.repost_of_id",
+        "e|col|public.stories.repost_of_id"
+      ],
+      "reads": [
+        "n|tbl|public.stories",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "allow_reposts"
+      ],
+      "writes": [
+        "s|col|public.users.allow_reposts",
+        "n|col|public.users.allow_reposts",
+        "e|col|public.users.allow_reposts"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "loops"
+      ],
+      "writes": [
+        "s|uq|public.loops.loops_repost_once",
+        "n|uq|public.loops.loops_repost_once",
+        "e|uq|public.loops.loops_repost_once",
+        "n|con|public.loops.loops_repost_once",
+        "n|rel|public.loops_repost_once"
+      ],
+      "reads": [
+        "n|tbl|public.loops",
+        "n|sch|public",
+        "n|col|public.loops.author_id",
+        "n|col|public.loops.repost_of_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "stories"
+      ],
+      "writes": [
+        "s|uq|public.stories.stories_repost_once",
+        "n|uq|public.stories.stories_repost_once",
+        "e|uq|public.stories.stories_repost_once",
+        "n|con|public.stories.stories_repost_once",
+        "n|rel|public.stories_repost_once"
+      ],
+      "reads": [
+        "n|tbl|public.stories",
+        "n|sch|public",
+        "n|col|public.stories.author_id",
+        "n|col|public.stories.repost_of_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "loops"
+      ],
+      "writes": [
+        "s|fk|public.loops.loops_repost_of_id_loops_id_fkey",
+        "n|fk|public.loops.loops_repost_of_id_loops_id_fkey",
+        "e|fk|public.loops.loops_repost_of_id_loops_id_fkey",
+        "n|con|public.loops.loops_repost_of_id_loops_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.loops",
+        "n|sch|public",
+        "n|tbl|public.loops",
+        "n|sch|public",
+        "n|col|public.loops.repost_of_id",
+        "n|col|public.loops.id",
+        "e|uniqueness|public.loops.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "stories"
+      ],
+      "writes": [
+        "s|fk|public.stories.stories_repost_of_id_stories_id_fkey",
+        "n|fk|public.stories.stories_repost_of_id_stories_id_fkey",
+        "e|fk|public.stories.stories_repost_of_id_stories_id_fkey",
+        "n|con|public.stories.stories_repost_of_id_stories_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.stories",
+        "n|sch|public",
+        "n|tbl|public.stories",
+        "n|sch|public",
+        "n|col|public.stories.repost_of_id",
+        "n|col|public.stories.id",
+        "e|uniqueness|public.stories.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loops",
+        "name": "repost_of_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stories",
+        "name": "repost_of_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "allow_reposts",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loops",
+        "name": "loops_repost_of_id_loops_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "repost_of_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "loops",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stories",
+        "name": "stories_repost_of_id_stories_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "repost_of_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "stories",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "loops",
+        "name": "loops_repost_once",
+        "nameExplicit": true,
+        "columns": [
+          "author_id",
+          "repost_of_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stories",
+        "name": "stories_repost_once",
+        "nameExplicit": true,
+        "columns": [
+          "author_id",
+          "repost_of_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

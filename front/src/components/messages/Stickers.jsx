@@ -5,7 +5,7 @@ import KiffLoader from '../ui/KiffLoader'
 import MediaEditor from '../ui/MediaEditor'
 import { ACCEPTED_IMAGES } from '../../lib/images'
 import { toast } from '../../lib/toast'
-import { STICKERS, createSticker, deleteSticker, fetchMyStickers, stickerById } from '../../lib/stickers'
+import { STICKERS, createSticker, createVideoSticker, deleteSticker, fetchMyStickers, stickerById } from '../../lib/stickers'
 
 const INK = '#2b2140'
 const EYE_L = 60
@@ -242,8 +242,22 @@ export function Sticker({ id, size = 120, className = '' }) {
   )
 }
 
-/** Un sticker perso (image du membre), sans bulle, transparence gardée. */
-export function CustomSticker({ src, size = 120, className = '' }) {
+/** Un sticker perso (image du membre), sans bulle, transparence gardée. `video` : courte vidéo lue en boucle, sans le son. */
+export function CustomSticker({ src, size = 120, video = false, className = '' }) {
+  if (video)
+    return (
+      <video
+        src={src}
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="metadata"
+        aria-label="Sticker vidéo"
+        className={`rounded-2xl bg-black object-cover ${className}`}
+        style={{ width: size, height: size, boxShadow: '0 3px 8px rgba(0,0,0,0.18)' }}
+      />
+    )
   return (
     <img
       src={src}
@@ -305,7 +319,7 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
     setEditing(null)
     setBusy(true)
     try {
-      const sticker = await createSticker(image)
+      const sticker = await (image instanceof File ? createVideoSticker(image) : createSticker(image))
       setMine((list) => [sticker, ...(list ?? []).filter((x) => x.id !== sticker.id)])
       toast('Sticker ajouté à vos stickers')
     } catch (err) {
@@ -377,7 +391,7 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
               onClick={() => fileInput.current?.click()}
               disabled={busy}
               className="grid aspect-square place-items-center rounded-xl border-2 border-dashed border-line text-primary transition hover:border-primary disabled:opacity-50"
-              aria-label="Créer un sticker à partir d'une photo"
+              aria-label="Créer un sticker à partir d'une photo ou d'une courte vidéo"
               title="Créer un sticker"
             >
               {busy ? <KiffLoader size={20} /> : <Plus size={22} />}
@@ -398,7 +412,7 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
                   className="grid w-full place-items-center rounded-xl p-1 hover:bg-surface-strong disabled:cursor-default"
                   aria-label="Envoyer ce sticker"
                 >
-                  <CustomSticker src={s.url} size={64} />
+                  <CustomSticker src={s.url} size={64} video={s.kind === 'video'} />
                 </motion.button>
                 {manage && (
                   <button
@@ -413,7 +427,7 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
               </div>
             ))}
             {mine?.length === 0 && (
-              <p className="col-span-3 self-center px-2 text-xs text-muted">Créez vos propres stickers à partir de vos photos : touchez +.</p>
+              <p className="col-span-3 self-center px-2 text-xs text-muted">Créez vos propres stickers à partir d’une photo ou d’une courte vidéo (10 s) : touchez +.</p>
             )}
           </div>
         )}
@@ -421,12 +435,15 @@ export function StickerPicker({ onPick, onPickCustom, onClose, disabled }) {
       <input
         ref={fileInput}
         type="file"
-        accept={ACCEPTED_IMAGES}
+        accept={`${ACCEPTED_IMAGES},video/*`}
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0]
-          if (file) setEditing(file)
           e.target.value = ''
+          if (!file) return
+          // Une vidéo devient un sticker telle quelle ; une photo passe par l'éditeur (détourage, recadrage).
+          if (file.type.startsWith('video/')) create(file)
+          else setEditing(file)
         }}
       />
       <AnimatePresence>

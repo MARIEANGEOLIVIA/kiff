@@ -24,7 +24,7 @@ import { apiUpload } from '../lib/api'
 import { canRecordVoice, useVoiceRecorder } from '../lib/voice'
 import { MicButton, RecordingBar, VoicePlayer } from '../components/messages/VoiceNote'
 import { CustomSticker, Sticker, StickerPicker } from '../components/messages/Stickers'
-import { saveReceivedSticker, stickerById } from '../lib/stickers'
+import { isVideoSticker, saveReceivedSticker, stickerById } from '../lib/stickers'
 import { timeAgo } from '../lib/format'
 import { toast, useNow } from '../lib/toast'
 
@@ -65,6 +65,7 @@ function preview(m) {
   if (m.kind === 'call') return callText(m)
   if (m.deleted) return `${prefix}Message supprimé`
   if (m.story) return `${prefix}${m.story.reaction ? `${m.text} à une story` : `Story : ${m.text}`}`
+  if (isVideoSticker(m)) return 'Sticker vidéo'
   if (m.sticker) return stickerById(m.sticker) ? `${prefix}Sticker « ${stickerById(m.sticker).label} »` : `${prefix}Sticker`
   if (m.audio && !m.text) return `${prefix}🎤 Note vocale`
   if (m.photo && !m.text) return `${prefix}📷 Photo`
@@ -372,7 +373,7 @@ function Bubble({ m, mine, nameOf, group = null, onPhoto, onReply, onEdit, onDel
         // Sticker : affiché seul, sans bulle, avec un petit rebond à l'arrivée.
         <motion.span initial={{ scale: 0.6, rotate: mine ? 8 : -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 16 }} className="block px-1 py-1">
           {m.replyTo && <ReplyQuote quote={m.replyTo} mine={false} nameOf={nameOf} />}
-          {m.stickerUrl ? <CustomSticker src={m.stickerUrl} size={128} /> : <Sticker id={m.sticker} size={128} />}
+          {m.stickerUrl ? <CustomSticker src={m.stickerUrl} size={128} video={isVideoSticker(m)} /> : <Sticker id={m.sticker} size={128} />}
         </motion.span>
       ) : m.story?.reaction ? (
         // Réaction à une story : grand emoji, sans bulle.

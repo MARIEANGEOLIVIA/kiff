@@ -35,6 +35,12 @@ export class StoriesController {
     await this.storiesService.remove(userId, id);
   }
 
+  /** Republish a friend's story (if they allow it) in the member's own stories, credited to them. */
+  @Post(':id/repost')
+  repost(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    return this.storiesService.repost(userId, id);
+  }
+
   /** Reply or react to a friend's story: sent to them as a message. */
   @Post(':id/reply')
   reply(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: replySchema }) body: z.infer<typeof replySchema>) {

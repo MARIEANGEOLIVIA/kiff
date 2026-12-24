@@ -134,7 +134,17 @@ const toPost = (people, p) => ({
   tags: (p.tags ?? []).map((t) => remember(people, t)),
 })
 
-const toLoop = (people, l) => ({ ...l, author: remember(people, l.author), createdAt: ms(l.createdAt) })
+// Republication : repostOf = { id, author (clé) } de l'original ; canRepost : son auteur l'autorise.
+const toRepost = (people, r) => (r ? { id: r.id, author: remember(people, r.author) } : null)
+const toLoop = (people, l) => ({ ...l, author: remember(people, l.author), createdAt: ms(l.createdAt), repostOf: toRepost(people, l.repostOf) })
+const toStory = (people, s) => ({
+  id: s.id,
+  author: remember(people, s.author),
+  photo: s.photo,
+  createdAt: ms(s.createdAt),
+  repostOf: toRepost(people, s.repostOf),
+  canRepost: Boolean(s.canRepost),
+})
 const toEvent = (people, e) => ({ ...e, author: remember(people, e.author), startsAt: ms(e.startsAt), createdAt: ms(e.createdAt) })
 const toAlbum = (a) => ({ id: a.id, src: a.src, createdAt: ms(a.createdAt) })
 
@@ -168,7 +178,7 @@ export function loadAll() {
         status: 'ready',
         profile: { ...EMPTY_PROFILE, ...me },
         posts: posts.items.map((p) => toPost(people, p)),
-        stories: stories.map((s) => ({ id: s.id, author: remember(people, s.author), photo: s.photo, createdAt: ms(s.createdAt) })),
+        stories: stories.map((s) => toStory(people, s)),
         seenStories: stories.filter((s) => s.seen).map((s) => s.id),
         friends: friends.friends.map((f) => remember(people, f)),
         requests: friends.requests.map((r) => ({ from: remember(people, r.from), createdAt: ms(r.createdAt) })),
@@ -357,7 +367,13 @@ export function activeStories(stories, now = Date.now()) {
 
 export async function addStory(photo) {
   const s = await apiPost('/stories', { photo: await uploadIfNeeded(photo) })
-  withPeople((people) => ({ stories: [...state.stories, { id: s.id, author: remember(people, s.author), photo: s.photo, createdAt: ms(s.createdAt) }] }))
+  withPeople((people) => ({ stories: [...state.stories, toStory(people, s)] }))
+}
+
+/** Republie la story d'un ami (s'il l'autorise) dans mes stories. */
+export async function repostStory(id) {
+  const s = await apiPost(`/stories/${id}/repost`)
+  withPeople((people) => ({ stories: [...state.stories, toStory(people, s)] }))
 }
 
 export async function deleteStory(id) {
@@ -440,6 +456,13 @@ export async function createLoop({ file, image, caption, edit, overlayImage = nu
   const fullEdit = file && (edit || overlay) ? { ...edit, ...(overlay ? { overlay } : {}) } : null
   const loop = await apiPost('/loops', { kind, src, caption: caption.trim(), ...(fullEdit ? { edit: fullEdit } : {}), ...(music ? { music } : {}) })
   withPeople((people) => ({ loops: [toLoop(people, loop), ...state.loops] }))
+}
+
+/** Republie le loop d'un membre (s'il l'autorise) dans mes loops, avec ma légende. */
+export async function repostLoop(id, caption = '') {
+  const loop = await apiPost(`/loops/${id}/repost`, { caption: caption.trim() })
+  withPeople((people) => ({ loops: [toLoop(people, loop), ...state.loops] }))
+  return loop
 }
 
 export async function editLoop(id, caption) {

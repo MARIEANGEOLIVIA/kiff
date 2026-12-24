@@ -1,9 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, inArray, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { type Person, peopleById, personColumns, toPerson } from '../common/person.js';
+import { repostInfo } from '../common/reposts.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
-import type { Database } from '../db/database.js';
+import { type Database, isUniqueViolation } from '../db/database.js';
 import { loopComments, loopLikes, loops, loopSaves, media, type PostMusic, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
 import type { VideoEdit } from '../media/storage.service.js';
@@ -78,6 +79,29 @@ export class LoopsService {
     return item;
   }
 
+  /**
+   * Republishes someone's loop on the member's own Loops, credited to its author. Only if the author allows it
+   * (Paramètres), once per loop; a repost of a repost republishes the original.
+   */
+  async repost(userId: string, id: string, caption: string) {
+    let original = await this.visible(userId, id);
+    if (original.repostOfId) original = await this.visible(userId, original.repostOfId);
+    if (original.authorId === userId) throw new BadRequestException('C’est déjà votre loop.');
+    const [author] = await this.db.select({ allowReposts: users.allowReposts }).from(users).where(eq(users.id, original.authorId));
+    if (!author?.allowReposts) throw new ForbiddenException('Son auteur n’autorise pas la republication.');
+    try {
+      const [loop] = await this.db
+        .insert(loops)
+        .values({ authorId: userId, kind: original.kind, src: original.src, caption, music: original.music, sound: original.sound, repostOfId: original.id })
+        .returning();
+      const [item] = await this.hydrate(userId, [loop!]);
+      return item;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException('Vous avez déjà republié ce loop.');
+      throw error;
+    }
+  }
+
   async update(userId: string, id: string, caption: string) {
     await this.own(userId, id);
     const [loop] = await this.db.update(loops).set({ caption }).where(eq(loops.id, id)).returning();
@@ -88,6 +112,7 @@ export class LoopsService {
   async remove(userId: string, id: string) {
     const loop = await this.own(userId, id);
     await this.db.delete(loops).where(eq(loops.id, id));
+    // A repost's files belong to the original author: release() only deletes the member's own uploads.
     await this.mediaService.release(userId, [loop.src, loop.music?.source === 'upload' ? loop.music.url : null]);
   }
 
@@ -191,11 +216,13 @@ export class LoopsService {
   private async hydrate(viewerId: string, rows: LoopRow[]) {
     if (!rows.length) return [];
     const ids = rows.map((l) => l.id);
+    // Reposts credit the original author, who also decides whether the loop can be republished.
+    const originals = await this.originalsOf(rows);
     const [authors, likes, liked, saved, commentCounts] = await Promise.all([
       this.db
-        .select(personColumns)
+        .select({ ...personColumns, allowReposts: users.allowReposts })
         .from(users)
-        .where(inArray(users.id, [...new Set(rows.map((l) => l.authorId))])),
+        .where(inArray(users.id, [...new Set([...rows.map((l) => l.authorId), ...originals.values()])])),
       this.db.select({ loopId: loopLikes.loopId, n: count() }).from(loopLikes).where(inArray(loopLikes.loopId, ids)).groupBy(loopLikes.loopId),
       this.db
         .select({ loopId: loopLikes.loopId })
@@ -209,6 +236,7 @@ export class LoopsService {
     ]);
     const commentCount = new Map(commentCounts.map((c) => [c.loopId, Number(c.n)]));
     const authorById = new Map(authors.map((a) => [a.id, toPerson(a)]));
+    const allows = new Set(authors.filter((a) => a.allowReposts).map((a) => a.id));
     const likeCount = new Map(likes.map((l) => [l.loopId, Number(l.n)]));
     const likedSet = new Set(liked.map((l) => l.loopId));
     const savedSet = new Set(saved.map((s) => s.loopId));
@@ -226,6 +254,16 @@ export class LoopsService {
       liked: likedSet.has(l.id),
       saved: savedSet.has(l.id),
       comments: commentCount.get(l.id) ?? 0,
+      ...repostInfo(viewerId, l, originals, authorById, allows),
     }));
   }
+
+  /** Author of the original of each repost: repostOfId -> authorId. */
+  private async originalsOf(rows: LoopRow[]) {
+    const ids = [...new Set(rows.map((l) => l.repostOfId).filter((id): id is string => Boolean(id)))];
+    if (!ids.length) return new Map<string, string>();
+    const found = await this.db.select({ id: loops.id, authorId: loops.authorId }).from(loops).where(inArray(loops.id, ids));
+    return new Map(found.map((o) => [o.id, o.authorId]));
+  }
 }
+

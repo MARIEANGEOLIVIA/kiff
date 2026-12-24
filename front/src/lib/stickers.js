@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost } from './api'
+import { apiDelete, apiGet, apiPost, apiUpload } from './api'
 import { uploadIfNeeded } from './store'
 
 /**
@@ -35,6 +35,40 @@ export const fetchMyStickers = () => apiGet('/stickers')
 export async function createSticker(image) {
   return apiPost('/stickers', { image: await uploadIfNeeded(image) })
 }
+
+/* Stickers vidéo : une courte vidéo, lue en boucle et sans le son dans la conversation. */
+export const MAX_VIDEO_STICKER_SECONDS = 10
+export const MAX_VIDEO_STICKER_BYTES = 10 * 1024 * 1024
+
+/** Durée d'une vidéo choisie, en secondes. */
+function videoSeconds(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const v = document.createElement('video')
+    v.preload = 'metadata'
+    v.onloadedmetadata = () => {
+      URL.revokeObjectURL(url)
+      resolve(v.duration)
+    }
+    v.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Vidéo illisible.'))
+    }
+    v.src = url
+  })
+}
+
+/** Vérifie la vidéo (10 s, 10 Mo), l'envoie au stockage et l'ajoute à « Mes stickers ». */
+export async function createVideoSticker(file) {
+  if (file.size > MAX_VIDEO_STICKER_BYTES) throw new Error('Vidéo trop lourde pour un sticker (10 Mo maximum).')
+  const seconds = await videoSeconds(file)
+  if (seconds > MAX_VIDEO_STICKER_SECONDS + 0.5) throw new Error(`Vidéo trop longue : ${MAX_VIDEO_STICKER_SECONDS} secondes maximum pour un sticker.`)
+  const { url } = await apiUpload(file, 'video')
+  return apiPost('/stickers', { video: url })
+}
+
+/** Valeur de `sticker` d'un message qui porte un sticker vidéo. */
+export const isVideoSticker = (m) => m?.sticker === 'custom-video'
 
 /** Garde un sticker reçu dans une conversation. */
 export const saveReceivedSticker = (messageId) => apiPost('/stickers', { fromMessageId: messageId })

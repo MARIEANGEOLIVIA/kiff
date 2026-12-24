@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { mediaUrl, uuidParam } from '../common/schemas.js';
 import { StickersService } from './stickers.service.js';
 
-/** A new sticker: an image the member uploaded, or a sticker received in a message (« Ajouter à mes stickers »). */
+/** A new sticker: an image or a short video the member uploaded, or a sticker received in a message (« Ajouter à mes stickers »). */
 const createSchema = z
-  .object({ image: mediaUrl.nullish(), fromMessageId: z.uuid().nullish() })
-  .refine((b) => Boolean(b.image) !== Boolean(b.fromMessageId), { message: 'Une image ou un message, pas les deux.' });
+  .object({ image: mediaUrl.nullish(), video: mediaUrl.nullish(), fromMessageId: z.uuid().nullish() })
+  .refine((b) => [b.image, b.video, b.fromMessageId].filter(Boolean).length === 1, { message: 'Une image, une vidéo ou un message : un seul des trois.' });
 
 @Controller('stickers')
 export class StickersController {

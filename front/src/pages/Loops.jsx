@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Bookmark, Download, Flag, Heart, ImagePlus, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
+  Bookmark, Download, Flag, Heart, ImagePlus, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, Repeat2, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
 } from 'lucide-react'
 import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
@@ -19,7 +19,7 @@ import { EMPTY_VIDEO_EDIT, videoEditPayload } from '../lib/videoEdit'
 import { MusicChip, MusicPicker } from '../components/feed/PostMusic'
 import { stopMusic, toMusicBody } from '../lib/music'
 import {
-  MAX_CAPTION_LENGTH, MAX_COMMENT_LENGTH, MAX_VIDEO_SIZE, ME_KEY, addLoopComment, createLoop, deleteLoop, deleteLoopComment, editLoop,
+  MAX_CAPTION_LENGTH, MAX_COMMENT_LENGTH, MAX_VIDEO_SIZE, ME_KEY, addLoopComment, createLoop, deleteLoop, deleteLoopComment, editLoop, repostLoop,
   fetchLoopComments, loadSavedLoops, markLoopViewed, person, toggleLoopLike, toggleLoopSave, useDemo,
 } from '../lib/store'
 import { formatCount, timeAgo } from '../lib/format'
@@ -498,6 +498,10 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
         { label: 'Supprimer', icon: Trash2, danger: true, onSelect: onDelete },
       ]
     : [
+        // Seulement si l'auteur de l'original l'autorise (Paramètres).
+        ...(loop.canRepost
+          ? [{ label: 'Republier dans mes loops', icon: Repeat2, onSelect: () => repostLoop(loop.id).then(() => toast('Loop republié'), (e) => toast(e.message, { tone: 'error' })) }]
+          : []),
         { label: loop.kind === 'video' ? 'Télécharger la vidéo' : 'Télécharger l’image', icon: Download, onSelect: download },
         { label: 'Copier le lien', icon: Link2, onSelect: copy },
         {
@@ -618,6 +622,12 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
         </div>
 
         <div className="absolute inset-x-4 bottom-4 pr-14 text-white">
+          {loop.repostOf && (
+            <p className="mb-0.5 flex items-center gap-1 text-xs opacity-90 drop-shadow">
+              <Repeat2 size={13} /> Republié de{' '}
+              <ProfileLink person={person(loop.repostOf.author)} className="font-semibold hover:underline">{person(loop.repostOf.author).name}</ProfileLink>
+            </p>
+          )}
           <p className="font-semibold drop-shadow">
             {mine ? 'Vous' : <ProfileLink person={author} className="hover:underline">{author.name}</ProfileLink>} <span className="font-normal opacity-80">· {timeAgo(loop.createdAt, now)}</span>
           </p>
