@@ -14,6 +14,7 @@ import { formatCount, timeAgo } from '../../lib/format'
 import { useReport } from '../../lib/reportContext'
 import { toast } from '../../lib/toast'
 import { PostMusic } from './PostMusic'
+import ReactionsDialog from './ReactionsDialog'
 
 const byType = Object.fromEntries(REACTIONS.map((r) => [r.type, r]))
 
@@ -162,6 +163,7 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
   const [showComments, setShowComments] = useState(openComments)
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [showReactions, setShowReactions] = useState(false)
   const author = person(post.author)
   const mine = post.author === ME_KEY
 
@@ -245,14 +247,19 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
 
       {(total > 0 || post.comments.length > 0) && (
         <div className="mt-3 flex items-center justify-between px-1 text-sm text-muted">
-          <span className="flex items-center gap-1.5">
-            {total > 0 && (
-              <>
-                <span className="flex -space-x-1 text-[15px]">{top.map((e) => <span key={e}>{e}</span>)}</span>
-                {formatCount(total)}
-              </>
-            )}
-          </span>
+          {total > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowReactions(true)}
+              aria-label={`Voir les ${total} réaction${total > 1 ? 's' : ''}`}
+              className="flex items-center gap-1.5 rounded-full py-0.5 pr-1 hover:underline"
+            >
+              <span className="flex -space-x-1 text-[15px]">{top.map((e) => <span key={e}>{e}</span>)}</span>
+              {formatCount(total)}
+            </button>
+          ) : (
+            <span />
+          )}
           {post.comments.length > 0 && (
             <button type="button" onClick={() => setShowComments((v) => !v)} className="hover:underline">
               {post.comments.length} commentaire{post.comments.length > 1 ? 's' : ''}
@@ -260,6 +267,8 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
           )}
         </div>
       )}
+
+      <ReactionsDialog open={showReactions} onClose={() => setShowReactions(false)} postId={post.id} counts={post.reactions} />
 
       <footer className="mt-2 flex items-center gap-1 border-t border-line pt-2 text-sm text-muted">
         <ReactionBar post={post} />

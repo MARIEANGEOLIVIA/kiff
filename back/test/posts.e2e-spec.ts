@@ -105,6 +105,12 @@ describe('Posts, reactions, saves and comments (e2e)', () => {
       await ctx.http.put(`${API}/posts/${postId}/reaction`).set(author.auth).send({ type: 'love' }).expect(200);
       res = await ctx.http.put(`${API}/posts/${postId}/reaction`).set(reader.auth).send({ type: 'fire' }).expect(200);
       expect(res.body).toEqual({ reactions: { love: 1, fire: 1 }, myReaction: 'fire' });
+      // Who reacted: most recent first, with each person's reaction.
+      const who = await ctx.http.get(`${API}/posts/${postId}/reactions`).set(author.auth).expect(200);
+      expect(who.body.map((r: { person: { id: string }; type: string }) => [r.person.id, r.type])).toEqual([
+        [reader.id, 'fire'],
+        [author.id, 'love'],
+      ]);
       res = await ctx.http.delete(`${API}/posts/${postId}/reaction`).set(reader.auth).expect(200);
       expect(res.body).toEqual({ reactions: { love: 1 }, myReaction: null });
       await ctx.http.put(`${API}/posts/${postId}/reaction`).set(reader.auth).send({ type: 'angry' }).expect(400);

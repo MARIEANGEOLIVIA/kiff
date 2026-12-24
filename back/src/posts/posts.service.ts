@@ -119,6 +119,20 @@ export class PostsService {
     return this.reactionState(userId, postId);
   }
 
+  /** Who reacted to a post, most recent first, with their reaction (members hidden from the viewer are left out). */
+  async reactions(viewerId: string, postId: string) {
+    await this.visiblePost(viewerId, postId);
+    const hidden = await this.relations.hiddenIds(viewerId);
+    const rows = await this.db
+      .select({ type: postReactions.type, at: postReactions.createdAt, person: personColumns })
+      .from(postReactions)
+      .innerJoin(users, eq(users.id, postReactions.userId))
+      .where(and(eq(postReactions.postId, postId), hidden.length ? notInArray(postReactions.userId, hidden) : undefined))
+      .orderBy(desc(postReactions.createdAt))
+      .limit(500);
+    return rows.map((r) => ({ person: toPerson(r.person), type: r.type, at: r.at }));
+  }
+
   async unreact(userId: string, postId: string) {
     await this.visiblePost(userId, postId);
     await this.db.delete(postReactions).where(and(eq(postReactions.postId, postId), eq(postReactions.userId, userId)));

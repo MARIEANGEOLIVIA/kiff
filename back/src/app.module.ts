@@ -14,6 +14,7 @@ import { EventsModule } from './events/events.module.js';
 import { FriendsModule } from './friends/friends.module.js';
 import { GroupsModule } from './groups/groups.module.js';
 import { HealthModule } from './health/health.controller.js';
+import { LivesModule } from './lives/lives.module.js';
 import { LoopsModule } from './loops/loops.module.js';
 import { MediaModule } from './media/media.module.js';
 import { MessagesModule } from './messages/messages.module.js';
@@ -75,6 +76,7 @@ class RateLimitModule {}
     GroupsModule,
     NotificationsModule,
     CallsModule,
+    LivesModule,
   ],
 })
 export class AppModule {}

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
 import CallProvider from '../calls/CallProvider'
+import LiveProvider from '../live/LiveProvider'
 import { refreshUnread, resetMessages, useMessages } from '../../lib/messages'
 import { resetGroups } from '../../lib/groups'
 import { startRealtime, stopRealtime } from '../../lib/realtime'
@@ -34,7 +35,6 @@ const NAV = [
   { to: '/amis', label: 'Amis', icon: Users },
   { to: '/messages', label: 'Messages', icon: MessageCircle },
   { to: '/loops', label: 'Loops', icon: Clapperboard },
-  { to: '/evenements', label: 'Événements', icon: CalendarDays },
   { to: '/parametres', label: 'Paramètres', icon: Settings },
 ]
 
@@ -262,6 +262,7 @@ export default function AppShell() {
 
   return (
     <CallProvider>
+    <LiveProvider>
     <div className="min-h-svh bg-bg pb-24 text-fg lg:pb-10">
       <header className="app-bar sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
@@ -360,6 +361,7 @@ export default function AppShell() {
 
       <Toaster />
     </div>
+    </LiveProvider>
     </CallProvider>
   )
 }

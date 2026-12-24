@@ -50,6 +50,12 @@ export class PostsController {
     return this.postsService.react(userId, id, type);
   }
 
+  /** Who reacted, and with which reaction. */
+  @Get(':id/reactions')
+  reactions(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
+    return this.postsService.reactions(userId, id);
+  }
+
   @Delete(':id/reaction')
   unreact(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
     return this.postsService.unreact(userId, id);

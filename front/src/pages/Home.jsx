@@ -6,6 +6,7 @@ import Avatar from '../components/ui/Avatar'
 import Composer from '../components/feed/Composer'
 import PostCard from '../components/feed/PostCard'
 import Stories from '../components/feed/Stories'
+import LiveStrip from '../components/live/LiveStrip'
 import { Empty, Tabs } from '../components/app/PageHeader'
 import { ME_KEY, person, useDemo } from '../lib/store'
 import { useNow } from '../lib/toast'
@@ -67,6 +68,8 @@ export default function Home() {
           { id: 'saved', label: 'Enregistrés', count: savedPosts.length },
         ]}
       />
+
+      {tab === 'feed' && <LiveStrip />}
 
       {tab === 'feed' && <Stories now={now} />}
 
