@@ -1,4 +1,4 @@
-import { apiPost } from './api'
+import { apiDelete, apiPost } from './api'
 import { clearSession, setSession } from './session'
 import { clearStore } from './store'
 
@@ -33,6 +33,35 @@ export async function loginWithGoogle(credential) {
 /** Déconnexion : le cookie de refresh est révoqué par l'API, puis tout est vidé côté client. */
 export async function logout() {
   await apiPost('/auth/logout').catch(() => {})
+  clearSession()
+  clearStore()
+}
+
+/** « Mot de passe oublié » : envoie un lien de réinitialisation si l'adresse a un compte (réponse identique sinon). */
+export function requestPasswordReset(email) {
+  return apiPost('/auth/forgot-password', { email })
+}
+
+/** Nouveau mot de passe depuis le lien reçu par email ; toutes les sessions sont fermées. */
+export function resetPassword(token, password) {
+  return apiPost('/auth/reset-password', { token, password })
+}
+
+/** Paramètres : nouveau mot de passe (l'actuel est demandé si le compte en a un). Les autres appareils sont déconnectés. */
+export function changePassword({ currentPassword, newPassword }) {
+  return apiPost('/auth/change-password', { ...(currentPassword ? { currentPassword } : {}), newPassword })
+}
+
+/** Ferme toutes les sessions du compte, sur tous les appareils (celui-ci compris). */
+export async function logoutEverywhere() {
+  await apiPost('/auth/logout-all')
+  clearSession()
+  clearStore()
+}
+
+/** Supprime définitivement le compte et tout son contenu. */
+export async function deleteAccount() {
+  await apiDelete('/users/me')
   clearSession()
   clearStore()
 }

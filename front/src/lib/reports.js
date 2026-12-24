@@ -1,4 +1,4 @@
-import { apiPost } from './api'
+import { apiDelete, apiGet, apiPost } from './api'
 import { loadAll } from './store'
 
 /*
@@ -64,4 +64,14 @@ export function submitProblem({ category, description, includeContext }) {
     details: description.trim(),
     context: includeContext ? technicalContext() : undefined,
   })
+}
+
+/** Comptes que j'ai bloqués (Paramètres). */
+export function loadBlocked() {
+  return apiGet('/users/me/blocked')
+}
+
+/** Débloque un compte (DELETE /users/:id/block). */
+export function unblockUser(userId) {
+  return apiDelete(`/users/${encodeURIComponent(userId)}/block`)
 }

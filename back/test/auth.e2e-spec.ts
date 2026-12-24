@@ -63,6 +63,46 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('forgotten password', () => {
+    it('emails a one-hour link, sets the new password once and signs out every session', async () => {
+      const u = await signUp(ctx, 'Imani');
+      await ctx.http.post(`${API}/auth/forgot-password`).send({ email: 'nobody@test.kiff' }).expect(204);
+      await ctx.http.post(`${API}/auth/forgot-password`).send({ email: u.email.toUpperCase() }).expect(204);
+      const mail = ctx.mails.at(-1)!;
+      expect(mail.to).toBe(u.email);
+      expect(mail.text).toContain(`${FRONT}/reset-password?token=`);
+      const token = mail.text.match(/token=([\w-]+)/)![1];
+
+      // A reset token cannot verify an address, and a weak password is refused.
+      await ctx.http.get(`${API}/auth/verify-email`).query({ token }).expect(302).expect('Location', /verified=0/);
+      await ctx.http.post(`${API}/auth/reset-password`).send({ token, password: 'faible' }).expect(400);
+
+      await ctx.http.post(`${API}/auth/reset-password`).send({ token, password: 'Nouveau!2027' }).expect(204);
+      await ctx.http.post(`${API}/auth/reset-password`).send({ token, password: 'Encore!2027' }).expect(400);
+
+      await ctx.http.post(`${API}/auth/refresh`).set('Cookie', u.cookie).expect(401);
+      await ctx.http.post(`${API}/auth/login`).send({ identifier: u.email, password: PASSWORD }).expect(401);
+      await ctx.http.post(`${API}/auth/login`).send({ identifier: u.email, password: 'Nouveau!2027' }).expect(200);
+    });
+  });
+
+  describe('change password (signed in)', () => {
+    it('needs the current password, keeps this session and signs out the others', async () => {
+      const u = await signUp(ctx, 'Baraka');
+      const other = await ctx.http.post(`${API}/auth/login`).send({ identifier: u.email, password: PASSWORD }).expect(200);
+      const otherCookie = refreshCookie(other.headers['set-cookie']);
+      const send = (body: object) => ctx.http.post(`${API}/auth/change-password`).set(u.auth).set('Cookie', u.cookie).send(body);
+
+      await send({ currentPassword: 'Faux!2026', newPassword: 'Nouveau!2027' }).expect(400);
+      await send({ newPassword: 'Nouveau!2027' }).expect(400);
+      await send({ currentPassword: PASSWORD, newPassword: 'Nouveau!2027' }).expect(204);
+
+      await ctx.http.post(`${API}/auth/refresh`).set('Cookie', otherCookie).expect(401);
+      await ctx.http.post(`${API}/auth/refresh`).set('Cookie', u.cookie).expect(200);
+      await ctx.http.post(`${API}/auth/login`).send({ identifier: u.email, password: 'Nouveau!2027' }).expect(200);
+    });
+  });
+
   describe('access and refresh tokens', () => {
     it('protects routes: 401 without or with a bad token', async () => {
       await ctx.http.get(`${API}/users/me`).expect(401);

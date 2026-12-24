@@ -1,7 +1,9 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { ImagePlus, SlidersHorizontal, UserPlus, X } from 'lucide-react'
+import { ImagePlus, Music, SlidersHorizontal, UserPlus, X } from 'lucide-react'
 import { TagChips, TagPicker } from './PostTags'
+import { MusicChip, MusicPicker } from './PostMusic'
+import { stopMusic, toMusicBody } from '../../lib/music'
 import MediaEditor from '../ui/MediaEditor'
 import KiffLoader from '../ui/KiffLoader'
 import Modal from '../ui/Modal'
@@ -21,6 +23,10 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
   const cancelEdit = useCallback(() => setEditing(null), [])
   const [tags, setTags] = useState(post?.tags ?? []) // amis identifiés
   const [tagging, setTagging] = useState(false)
+  const [music, setMusic] = useState(post?.music ?? null) // { source, title, artist, url, cover }
+  const [choosingMusic, setChoosingMusic] = useState(false)
+  // Formulaire fermé : l'écoute en cours s'arrête.
+  useEffect(() => stopMusic, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef(null)
@@ -64,7 +70,7 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
     setEditing(null)
   }
 
-  const empty = !text.trim() && photos.length === 0
+  const empty = !text.trim() && photos.length === 0 && !music
   const tooLong = text.length > MAX_POST_LENGTH
 
   const submit = async (e) => {
@@ -73,10 +79,10 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
     setBusy(true)
     try {
       if (post) {
-        await editPost(post.id, { text, photos: photos.map((p) => p.src), tags })
+        await editPost(post.id, { text, photos: photos.map((p) => p.src), tags, music: toMusicBody(music) })
         toast('Publication modifiée')
       } else {
-        await createPost({ text, photos: photos.map((p) => p.src), tags })
+        await createPost({ text, photos: photos.map((p) => p.src), tags, music: toMusicBody(music) })
         toast('Publication partagée 🎉')
       }
       onDone()
@@ -150,6 +156,9 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
         }}
       />
 
+      {music && !choosingMusic && <MusicChip music={music} onChange={() => setChoosingMusic(true)} onRemove={() => setMusic(null)} />}
+      {choosingMusic && <MusicPicker onClose={() => setChoosingMusic(false)} onPick={setMusic} />}
+
       <TagChips value={tags} onChange={setTags} />
       {tagging && <TagPicker value={tags} onChange={setTags} onClose={() => setTagging(false)} />}
 
@@ -163,20 +172,32 @@ function ComposerForm({ post, pickOnOpen, onDone }) {
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
+          aria-label="Ajouter une photo"
           disabled={busy || photos.length >= MAX_PHOTOS}
           className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-primary transition hover:bg-surface disabled:opacity-50"
         >
           {busy ? <KiffLoader size={18} /> : <ImagePlus size={18} />}
-          Photo
+          <span className="hidden sm:inline">Photo</span>
         </button>
         <button
           type="button"
           onClick={() => setTagging((v) => !v)}
+          aria-label="Identifier des amis"
           aria-pressed={tagging}
           className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-primary transition hover:bg-surface ${tagging ? 'bg-surface' : ''}`}
         >
           <UserPlus size={18} />
-          Identifier
+          <span className="hidden sm:inline">Identifier</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setChoosingMusic((v) => !v)}
+          aria-label="Ajouter une musique"
+          aria-pressed={choosingMusic}
+          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-primary transition hover:bg-surface ${choosingMusic ? 'bg-surface' : ''}`}
+        >
+          <Music size={18} />
+          <span className="hidden sm:inline">Musique</span>
         </button>
         <span className={`ml-auto text-xs ${tooLong ? 'text-red-500' : 'text-muted'}`}>
           {text.length}/{MAX_POST_LENGTH}

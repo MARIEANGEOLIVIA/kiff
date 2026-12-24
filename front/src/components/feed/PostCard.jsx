@@ -13,6 +13,7 @@ import { ME_KEY, REACTIONS, deletePost, person, react, toggleSave, untagMe } fro
 import { formatCount, timeAgo } from '../../lib/format'
 import { useReport } from '../../lib/reportContext'
 import { toast } from '../../lib/toast'
+import { PostMusic } from './PostMusic'
 
 const byType = Object.fromEntries(REACTIONS.map((r) => [r.type, r]))
 
@@ -239,6 +240,7 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
 
       {post.text && <p className="mt-3 whitespace-pre-line break-words text-[15px] text-fg">{post.text}</p>}
       <Photos post={post} />
+      <PostMusic music={post.music} />
       <TaggedLine tags={post.tags} />
 
       {(total > 0 || post.comments.length > 0) && (

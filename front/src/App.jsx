@@ -12,6 +12,8 @@ import { PageLoader } from './components/ui/KiffLoader'
 const Landing = lazy(() => import('./pages/Landing'))
 const Login = lazy(() => import('./pages/Login'))
 const Register = lazy(() => import('./pages/Register'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const AppShell = lazy(() => import('./components/app/AppShell'))
 const Home = lazy(() => import('./pages/Home'))
 const Friends = lazy(() => import('./pages/Friends'))
@@ -21,6 +23,7 @@ const Photos = lazy(() => import('./pages/Photos'))
 const Profile = lazy(() => import('./pages/Profile'))
 const MemberProfile = lazy(() => import('./pages/MemberProfile'))
 const Messages = lazy(() => import('./pages/Messages'))
+const Settings = lazy(() => import('./pages/Settings'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
@@ -38,6 +41,9 @@ export default function App() {
             <Route path="/" element={<GuestOnly><Landing /></GuestOnly>} />
             <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
             <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+            <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
+            {/* Lien reçu par email : ouvert même si une session est active sur cet appareil. */}
+            <Route path="/reset-password" element={<ResetPassword />} />
             {/* Pages connectées : cadre commun (en-tête, navigation, colonnes). */}
             <Route element={<AppShell />}>
               <Route path="/home" element={<Home />} />
@@ -45,6 +51,7 @@ export default function App() {
               <Route path="/loops" element={<Loops />} />
               <Route path="/evenements" element={<Events />} />
               <Route path="/photos" element={<Photos />} />
+              <Route path="/parametres" element={<Settings />} />
               <Route path="/profil" element={<Profile />} />
               <Route path="/profil/:handle" element={<MemberProfile />} />
               <Route path="/messages" element={<Messages />} />

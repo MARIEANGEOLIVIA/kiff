@@ -124,6 +124,8 @@ const toPost = (people, p) => ({
   editedAt: ms(p.editedAt),
   text: p.text,
   photos: p.photos,
+  // Musique : { source, title, artist, url, cover } ou null.
+  music: p.music ?? null,
   reactions: p.reactions,
   myReaction: p.myReaction,
   saved: p.saved,
@@ -276,14 +278,16 @@ const findPost = (id) => state.posts.find((p) => p.id === id) ?? state.member?.p
 const replacePost = (post) => withPeople((people) => mapPosts(state, (p) => (p.id === post.id ? toPost(people, post) : p)))
 const updatePost = (id, fn) => set((s) => mapPosts(s, (p) => (p.id === id ? fn(p) : p)))
 
-export async function createPost({ text, photos, tags = [] }) {
-  const post = await apiPost('/posts', { text: text.trim(), photos: await uploadAll(photos), tags })
+export async function createPost({ text, photos, tags = [], music = null }) {
+  const post = await apiPost('/posts', { text: text.trim(), photos: await uploadAll(photos), tags, music })
   withPeople((people) => ({ posts: [toPost(people, post), ...state.posts] }))
   return post
 }
 
-export async function editPost(id, { text, photos, tags }) {
-  replacePost(await apiPatch(`/posts/${id}`, { text: text.trim(), photos: await uploadAll(photos), ...(tags ? { tags } : {}) }))
+export async function editPost(id, { text, photos, tags, music }) {
+  replacePost(
+    await apiPatch(`/posts/${id}`, { text: text.trim(), photos: await uploadAll(photos), ...(tags ? { tags } : {}), ...(music !== undefined ? { music } : {}) }),
+  )
 }
 
 /** Retire son identification d'une publication d'un ami. */

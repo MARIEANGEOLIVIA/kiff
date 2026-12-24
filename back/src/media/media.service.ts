@@ -51,7 +51,7 @@ export class MediaService {
     const limits = {
       image: [MAX_IMAGE_SIZE, 'Image trop lourde (10 Mo maximum).'],
       video: [MAX_VIDEO_SIZE, 'Vidéo trop lourde (60 Mo maximum).'],
-      audio: [MAX_AUDIO_SIZE, 'Note vocale trop lourde (10 Mo maximum).'],
+      audio: [MAX_AUDIO_SIZE, 'Fichier audio trop lourd (10 Mo maximum).'],
     } as const;
     const [max, tooBig] = limits[type.kind];
     if (file.size > max) throw new PayloadTooLargeException(tooBig);

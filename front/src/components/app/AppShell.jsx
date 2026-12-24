@@ -2,8 +2,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
-  CalendarDays, Clapperboard, Flag, Home as HomeIcon, Image, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
-  SquarePen, UserCircle, UserPlus, Users,
+  CalendarDays, Clapperboard, Flag, Home as HomeIcon, LifeBuoy, LogOut, MapPin, MessageCircle, MoreHorizontal, RefreshCw, Search,
+  Settings, SquarePen, UserCircle, UserPlus, Users,
 } from 'lucide-react'
 import { PageLoader } from '../ui/KiffLoader'
 import CallProvider from '../calls/CallProvider'
@@ -35,7 +35,7 @@ const NAV = [
   { to: '/messages', label: 'Messages', icon: MessageCircle },
   { to: '/loops', label: 'Loops', icon: Clapperboard },
   { to: '/evenements', label: 'Événements', icon: CalendarDays },
-  { to: '/photos', label: 'Photos', icon: Image },
+  { to: '/parametres', label: 'Paramètres', icon: Settings },
 ]
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -231,14 +231,17 @@ export default function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const logout = async () => {
+  // Quitte l'app : fn (déconnexion, déconnexion partout, suppression du compte) puis arrêt du direct et retour à l'accueil.
+  // Si fn échoue, on reste connecté.
+  const leave = async (fn = apiLogout) => {
+    await fn()
     stopRealtime()
     stopNotifications()
     resetMessages()
     resetGroups()
-    await apiLogout()
     navigate('/', { replace: true })
   }
+  const logout = () => leave()
 
   if (status !== 'ready') {
     return (
@@ -281,6 +284,7 @@ export default function AppShell() {
               items={[
                 { label: 'Mon profil', icon: UserCircle, onSelect: () => navigate('/profil') },
                 { label: 'Mes publications', icon: SquarePen, onSelect: () => navigate('/home?vue=mes-publications') },
+                { label: 'Paramètres', icon: Settings, onSelect: () => navigate('/parametres') },
                 { label: 'Signaler un problème', icon: Flag, onSelect: reportProblem },
                 { label: 'Se déconnecter', icon: LogOut, danger: true, onSelect: logout },
               ]}
@@ -315,7 +319,7 @@ export default function AppShell() {
 
         <main className="min-w-0">
           <Suspense fallback={<PageLoader />}>
-            <Outlet />
+            <Outlet context={{ leave }} />
           </Suspense>
         </main>
 

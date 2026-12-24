@@ -1,9 +1,9 @@
-import { ConflictException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { PasswordHasher, TokenService } from '@nestjs/authentication';
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, or } from 'drizzle-orm';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { env } from '../config/env.js';
+import { env, frontOrigins } from '../config/env.js';
 import type { Database } from '../db/database.js';
 import { isUniqueViolation } from '../db/database.js';
 import { emailTokens, refreshTokens, type UserRow, users } from '../db/schema.js';
@@ -14,6 +14,8 @@ import type { SocialIdentity } from './social-verifier.service.js';
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const DAY = 24 * 60 * 60 * 1000;
 const EMAIL_TOKEN_TTL = DAY;
+/** A password reset link is short-lived: one hour. */
+const RESET_TOKEN_TTL = 60 * 60 * 1000;
 /** A refresh token spent this recently is a benign race (two tabs), not a theft. */
 const REUSE_GRACE_MS = 20_000;
 
@@ -101,11 +103,53 @@ export class AuthService {
     const [row] = await this.db
       .update(emailTokens)
       .set({ usedAt: new Date() })
-      .where(and(eq(emailTokens.tokenHash, sha256(token)), isNull(emailTokens.usedAt), gt(emailTokens.expiresAt, new Date())))
+      .where(
+        and(eq(emailTokens.tokenHash, sha256(token)), eq(emailTokens.purpose, 'verify'), isNull(emailTokens.usedAt), gt(emailTokens.expiresAt, new Date())),
+      )
       .returning({ userId: emailTokens.userId });
     if (!row) return false;
     await this.db.update(users).set({ emailVerified: true }).where(eq(users.id, row.userId));
     return true;
+  }
+
+  /* ---------- Forgotten password ---------- */
+
+  /** Emails a reset link valid one hour. Answers the same whether the address exists or not. */
+  async forgotPassword(email: string) {
+    const [u] = await this.db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (!u) return;
+    const token = randomBytes(32).toString('base64url');
+    await this.db.insert(emailTokens).values({ userId: u.id, tokenHash: sha256(token), purpose: 'reset', expiresAt: new Date(Date.now() + RESET_TOKEN_TTL) });
+    const link = `${frontOrigins()[0]}/reset-password?token=${token}`;
+    await this.mail
+      .send({
+        to: u.email,
+        subject: 'Réinitialisez votre mot de passe · Kiff',
+        text: `Bonjour ${u.firstName},\n\nVous avez demandé à changer le mot de passe de votre compte Kiff. Choisissez-en un nouveau ici :\n${link}\n\nCe lien est valable 1 heure et ne sert qu’une fois. Si vous n’êtes pas à l’origine de cette demande, ignorez cet email : votre mot de passe ne change pas.`,
+        html: `<p>Bonjour ${escapeHtml(u.firstName)},</p><p>Vous avez demandé à changer le mot de passe de votre compte Kiff.</p><p><a href="${link}">Choisir un nouveau mot de passe</a></p><p>Ce lien est valable 1 heure et ne sert qu’une fois. Si vous n’êtes pas à l’origine de cette demande, ignorez cet email : votre mot de passe ne change pas.</p>`,
+      })
+      .catch((e: Error) => this.logger.error(`Password reset email to user ${u.id} failed: ${e.message}`));
+  }
+
+  /**
+   * Sets a new password from a reset link. The link works once; the other reset links of the account
+   * die with it, every session is signed out, and the address counts as verified (the member read the email).
+   */
+  async resetPassword(token: string, password: string) {
+    const [row] = await this.db
+      .update(emailTokens)
+      .set({ usedAt: new Date() })
+      .where(
+        and(eq(emailTokens.tokenHash, sha256(token)), eq(emailTokens.purpose, 'reset'), isNull(emailTokens.usedAt), gt(emailTokens.expiresAt, new Date())),
+      )
+      .returning({ userId: emailTokens.userId });
+    if (!row) throw new BadRequestException('Ce lien n’est plus valable. Demandez-en un nouveau.');
+    await this.db.update(users).set({ passwordHash: await this.hasher.hash(password), emailVerified: true }).where(eq(users.id, row.userId));
+    await this.db
+      .update(emailTokens)
+      .set({ usedAt: new Date() })
+      .where(and(eq(emailTokens.userId, row.userId), eq(emailTokens.purpose, 'reset'), isNull(emailTokens.usedAt)));
+    await this.logoutEverywhere(row.userId);
   }
 
   /* ---------- Sign-in ---------- */
@@ -217,6 +261,32 @@ export class AuthService {
     if (!refreshToken) return;
     const [row] = await this.db.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(refreshToken))).limit(1);
     if (row) await this.db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.revokedAt)));
+  }
+
+  /**
+   * Changes the password of a signed-in member. The other sessions are signed out; the one
+   * that made the change (its refresh token family) stays open.
+   */
+  async changePassword(userId: string, input: { currentPassword?: string; newPassword: string }, refreshToken: string | undefined) {
+    const [u] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!u) throw new UnauthorizedException('Session expirée. Reconnectez-vous.');
+    if (u.passwordHash && !(await this.hasher.verify(input.currentPassword ?? '', u.passwordHash))) {
+      throw new BadRequestException('Mot de passe actuel incorrect.');
+    }
+    await this.db.update(users).set({ passwordHash: await this.hasher.hash(input.newPassword), updatedAt: new Date() }).where(eq(users.id, userId));
+    const [current] = refreshToken
+      ? await this.db.select({ familyId: refreshTokens.familyId }).from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(refreshToken))).limit(1)
+      : [];
+    await this.db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(refreshTokens.userId, userId),
+          isNull(refreshTokens.revokedAt),
+          current ? ne(refreshTokens.familyId, current.familyId) : undefined,
+        ),
+      );
   }
 
   async logoutEverywhere(userId: string) {

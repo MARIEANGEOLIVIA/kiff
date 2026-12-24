@@ -70,7 +70,7 @@ export const refreshTokens = pgTable(
   (t) => [index('refresh_tokens_user_idx').on(t.userId), index('refresh_tokens_family_idx').on(t.familyId)],
 );
 
-/** One-time email verification tokens, stored as SHA-256. */
+/** One-time tokens sent by email, stored as SHA-256: address verification or password reset. */
 export const emailTokens = pgTable(
   'email_tokens',
   {
@@ -79,12 +79,21 @@ export const emailTokens = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tokenHash: text('token_hash').notNull().unique(),
+    purpose: text('purpose', { enum: ['verify', 'reset'] }).notNull().default('verify'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     usedAt: timestamp('used_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index('email_tokens_user_idx').on(t.userId)],
 );
+
+export interface PostMusic {
+  source: 'catalog' | 'upload';
+  title: string;
+  artist: string;
+  url: string;
+  cover: string | null;
+}
 
 export const posts = pgTable(
   'posts',
@@ -95,6 +104,8 @@ export const posts = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     text: text().notNull().default(''),
     photos: text().array().notNull().default(sql`'{}'::text[]`),
+    /** Song played on the post: a 30 s catalog preview (iTunes) or an audio file the author uploaded. */
+    music: jsonb().$type<PostMusic>(),
     createdAt: createdAt(),
     editedAt: timestamp('edited_at', { withTimezone: true }),
   },

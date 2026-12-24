@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "71f3497f-5028-408d-b758-c8e809e6b8e4",
+  "prevIds": [
+    "f61e0e9a-4355-4618-bf11-698f58df5e0c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "email_tokens",
+        "purpose"
+      ],
+      "writes": [
+        "s|col|public.email_tokens.purpose",
+        "n|col|public.email_tokens.purpose",
+        "e|col|public.email_tokens.purpose"
+      ],
+      "reads": [
+        "n|tbl|public.email_tokens",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_tokens",
+        "name": "purpose",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'verify'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

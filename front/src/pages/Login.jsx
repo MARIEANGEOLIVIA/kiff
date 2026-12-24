@@ -37,7 +37,10 @@ const item = {
 export default function Login() {
   const navigate = useNavigate()
   // Retour du lien de vérification envoyé par email : ?verified=1 (ok) ou 0 (lien invalide ou expiré).
-  const verified = useSearchParams()[0].get('verified')
+  const [params] = useSearchParams()
+  const verified = params.get('verified')
+  // Retour de la page « nouveau mot de passe ».
+  const reset = params.get('reset') === '1'
   const [showPassword, setShowPassword] = useState(false)
   const [serverError, setServerError] = useState('')
   const [socialLoading, setSocialLoading] = useState(false)
@@ -109,9 +112,14 @@ export default function Login() {
             <CheckCircle2 size={18} className="shrink-0 text-emerald-500" aria-hidden="true" /> Adresse email confirmée : vous pouvez vous connecter.
           </motion.p>
         )}
+        {reset && (
+          <motion.p variants={item} role="status" className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm text-fg">
+            <CheckCircle2 size={18} className="shrink-0 text-emerald-500" aria-hidden="true" /> Mot de passe modifié : connectez-vous avec le nouveau.
+          </motion.p>
+        )}
         {verified === '0' && (
           <motion.p variants={item} role="alert" className="mt-5 rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm text-fg">
-            Ce lien de vérification est invalide ou a expiré. Connectez-vous : connectez-vous avec votre email : si le compte n’est pas encore activé, vous pourrez recevoir un nouveau lien.
+            Ce lien de vérification est invalide ou a expiré. Connectez-vous avec votre email : si le compte n’est pas encore activé, vous pourrez recevoir un nouveau lien.
           </motion.p>
         )}
 

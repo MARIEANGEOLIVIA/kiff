@@ -55,7 +55,7 @@ export class PostsService {
 
   async create(authorId: string, input: CreatePost) {
     const tags = await this.checkTags(authorId, input.tags);
-    const [post] = await this.db.insert(posts).values({ authorId, text: input.text, photos: input.photos }).returning();
+    const [post] = await this.db.insert(posts).values({ authorId, text: input.text, photos: input.photos, music: input.music ?? null }).returning();
     if (tags.length) await this.db.insert(postTags).values(tags.map((userId) => ({ postId: post!.id, userId })));
     const [item] = await this.hydrate(authorId, [post!]);
     return item;
@@ -65,10 +65,13 @@ export class PostsService {
     const before = await this.ownPost(userId, id);
     const text = input.text ?? before.text;
     const photos = input.photos ?? before.photos;
-    if (!text && photos.length === 0) throw new BadRequestException('Écrivez un texte ou ajoutez une photo.');
-    const [post] = await this.db.update(posts).set({ text, photos, editedAt: new Date() }).where(eq(posts.id, id)).returning();
+    const music = input.music === undefined ? before.music : input.music;
+    if (!text && photos.length === 0 && !music) throw new BadRequestException('Écrivez un texte, ajoutez une photo ou une musique.');
+    const [post] = await this.db.update(posts).set({ text, photos, music, editedAt: new Date() }).where(eq(posts.id, id)).returning();
     if (input.tags) await this.replaceTags(userId, id, input.tags);
-    await this.mediaService.release(userId, before.photos.filter((p) => !photos.includes(p)));
+    // An uploaded song that left the post is deleted from storage, like a removed photo.
+    const oldSong = before.music?.source === 'upload' && before.music.url !== music?.url ? [before.music.url] : [];
+    await this.mediaService.release(userId, [...before.photos.filter((p) => !photos.includes(p)), ...oldSong]);
     const [item] = await this.hydrate(userId, [post!]);
     return item;
   }
@@ -76,7 +79,7 @@ export class PostsService {
   async remove(userId: string, id: string) {
     const post = await this.ownPost(userId, id);
     await this.db.delete(posts).where(eq(posts.id, id));
-    await this.mediaService.release(userId, post.photos);
+    await this.mediaService.release(userId, [...post.photos, post.music?.source === 'upload' ? post.music.url : null]);
   }
 
   /** A tagged member takes their name off the post. */
@@ -265,6 +268,7 @@ export class PostsService {
       author: authorById.get(p.authorId)!,
       text: p.text,
       photos: p.photos,
+      music: p.music ?? null,
       createdAt: p.createdAt,
       editedAt: p.editedAt,
       reactions: Object.fromEntries(counts.filter((c) => c.postId === p.id).map((c) => [c.type, Number(c.n)])),

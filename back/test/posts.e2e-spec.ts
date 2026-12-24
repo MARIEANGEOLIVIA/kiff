@@ -24,6 +24,35 @@ describe('Posts, reactions, saves and comments (e2e)', () => {
       postId = res.body.id;
     });
 
+    it('adds music: a catalog preview or an uploaded song, changes it and takes it off', async () => {
+      const song = {
+        source: 'catalog',
+        title: 'Tchiki',
+        artist: 'Aya Nakamura',
+        url: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/a2/36/mzaf_1.plus.aac.p.m4a',
+        cover: 'https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8b/55/1200214235055.jpg/100x100bb.jpg',
+      };
+      const created = await ctx.http.post(`${API}/posts`).set(author.auth).send({ music: song }).expect(201);
+      expect(created.body.music).toEqual(song);
+
+      // Only Apple's preview servers for the catalog, only our own files for an upload.
+      await ctx.http.post(`${API}/posts`).set(author.auth).send({ music: { ...song, url: 'https://evil.example/a.m4a' } }).expect(400);
+      await ctx.http.post(`${API}/posts`).set(author.auth).send({ music: { ...song, cover: 'https://evil.example/c.jpg' } }).expect(400);
+      await ctx.http.post(`${API}/posts`).set(author.auth).send({ music: { ...song, source: 'upload' } }).expect(400);
+
+      const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(256)]);
+      const upload = await ctx.http.post(`${API}/media?kind=audio`).set(author.auth).attach('file', mp3, { filename: 'son.mp3', contentType: 'audio/mpeg' }).expect(201);
+      const mine = { source: 'upload', title: 'Ma chanson', artist: '', url: upload.body.url, cover: null };
+      const edited = await ctx.http.patch(`${API}/posts/${created.body.id}`).set(author.auth).send({ text: 'Écoutez', music: mine }).expect(200);
+      expect(edited.body.music).toEqual(mine);
+
+      // Taking the song off a post that only had music needs another content.
+      await ctx.http.patch(`${API}/posts/${created.body.id}`).set(author.auth).send({ text: '', music: null }).expect(400);
+      const off = await ctx.http.patch(`${API}/posts/${created.body.id}`).set(author.auth).send({ music: null }).expect(200);
+      expect(off.body.music).toBeNull();
+      await ctx.http.delete(`${API}/posts/${created.body.id}`).set(author.auth).expect(204);
+    });
+
     it('refuses an empty post, too many photos, an external URL, too long a text', async () => {
       await ctx.http.post(`${API}/posts`).set(author.auth).send({ text: '   ' }).expect(400);
       await ctx.http.post(`${API}/posts`).set(author.auth).send({ text: 'x', photos: [photo, photo, photo, photo, photo] }).expect(400);

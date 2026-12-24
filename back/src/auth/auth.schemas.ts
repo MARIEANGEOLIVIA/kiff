@@ -34,3 +34,16 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export const googleSchema = z.object({ credential: z.string().min(10).max(8192) });
 
 export const resendSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email().max(254)) });
+
+export const forgotSchema = resendSchema;
+
+/** Signed in: the current password is required when the account has one (not for a Google-only account). */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().max(128).optional(),
+  newPassword: passwordSchema,
+});
+
+export const resetSchema = z.object({
+  token: z.string().min(10).max(200),
+  password: passwordSchema,
+});

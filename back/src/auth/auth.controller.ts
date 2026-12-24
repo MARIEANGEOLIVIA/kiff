@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
 import { env, frontOrigins } from '../config/env.js';
-import { googleSchema, loginSchema, type LoginInput, registerSchema, type RegisterInput, resendSchema } from './auth.schemas.js';
+import { changePasswordSchema, forgotSchema, googleSchema, loginSchema, type LoginInput, registerSchema, type RegisterInput, resendSchema, resetSchema } from './auth.schemas.js';
 import { AuthService, type SessionResult } from './auth.service.js';
 import { SocialVerifier } from './social-verifier.service.js';
 
@@ -103,12 +103,39 @@ export class AuthController {
   async resend(@Body({ schema: resendSchema }) body: z.infer<typeof resendSchema>) {
     await this.auth.resendVerification(body.email);
   }
+
+  /** « Mot de passe oublié » : emails a reset link if the address has an account. Always 204. */
+  @Post('forgot-password')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  async forgotPassword(@Body({ schema: forgotSchema }) body: z.infer<typeof forgotSchema>) {
+    await this.auth.forgotPassword(body.email);
+  }
+
+  /** New password from the emailed link; signs out every session. */
+  @Post('reset-password')
+  @HttpCode(204)
+  @Throttle(authLimit())
+  async resetPassword(@Body({ schema: resetSchema }) body: z.infer<typeof resetSchema>) {
+    await this.auth.resetPassword(body.token, body.password);
+  }
 }
 
 /** Authenticated: ends every session of the user on every device. */
 @Controller('auth')
 export class SessionsController {
   constructor(private readonly auth: AuthService) {}
+
+  @Post('change-password')
+  @HttpCode(204)
+  @Throttle(authLimit())
+  async changePassword(
+    @CurrentUser('id') userId: string,
+    @Body({ schema: changePasswordSchema }) body: z.infer<typeof changePasswordSchema>,
+    @Req() req: Request,
+  ) {
+    await this.auth.changePassword(userId, body, req.cookies?.[REFRESH_COOKIE]);
+  }
 
   @Post('logout-all')
   @HttpCode(204)
