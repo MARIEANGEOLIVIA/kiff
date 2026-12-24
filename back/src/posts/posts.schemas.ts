@@ -46,6 +46,9 @@ export const listPostsQuery = paginationQuery.extend({
 });
 export type ListPostsQuery = z.infer<typeof listPostsQuery>;
 
+/** The member's own words above a republished post (may be empty). */
+export const repostSchema = z.object({ text: postText.default('') });
+
 export const reactionSchema = z.object({ type: z.enum(REACTION_TYPES) });
 
 export const commentSchema = z.object({

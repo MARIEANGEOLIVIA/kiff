@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Send, SmilePlus, Trash2, UserMinus, UserX } from 'lucide-react'
+import { Bookmark, Flag, Heart, Link2, MessageCircle, MoreHorizontal, Pencil, Repeat2, Send, SmilePlus, Trash2, UserMinus, UserX } from 'lucide-react'
 import Avatar from '../ui/Avatar'
 import ExpandableText from '../ui/ExpandableText'
 import ProfileLink from '../ui/ProfileLink'
 import Menu from '../ui/Menu'
 import ConfirmDialog from '../ui/ConfirmDialog'
+import Modal from '../ui/Modal'
+import ShareDialog from './ShareDialog'
 import Lightbox from '../ui/Lightbox'
 import Composer from './Composer'
 import Comments from './Comments'
 import { TaggedLine } from './PostTags'
-import { ME_KEY, REACTIONS, deletePost, person, react, toggleSave, untagMe } from '../../lib/store'
+import { ME_KEY, REACTIONS, deletePost, person, react, repostPost, toggleSave, untagMe } from '../../lib/store'
 import { formatCount, timeAgo } from '../../lib/format'
 import { useReport } from '../../lib/reportContext'
 import { toast } from '../../lib/toast'
@@ -163,6 +165,43 @@ function Photos({ post }) {
   )
 }
 
+/** « Republier » : la publication d'un membre (qui l'autorise) dans mon fil, avec mes propres mots au-dessus. */
+function RepostDialog({ open, onClose, post }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await repostPost(post.repostOf?.id ?? post.id, text)
+      toast('Publication republiée dans votre fil')
+      setText('')
+      onClose()
+    } catch (e) {
+      toast(e.message, { tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Republier" description={`La publication de ${person(post.repostOf?.author ?? post.author).first} apparaîtra dans votre fil, à son nom.`}>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={2000}
+        rows={3}
+        placeholder="Dites-en un mot (facultatif)"
+        className="w-full resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-primary"
+      />
+      <div className="mt-3 flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm font-medium text-muted hover:bg-surface-strong">Annuler</button>
+        <button type="button" disabled={busy} onClick={submit} className="flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary disabled:opacity-60">
+          <Repeat2 size={16} /> {busy ? 'Republication…' : 'Republier'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 export default function PostCard({ post, now, index = 0, highlight = false, openComments = false }) {
   const { reportContent } = useReport()
   // Ouverte depuis une notification de commentaire : la discussion est déjà dépliée.
@@ -170,7 +209,10 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [showReactions, setShowReactions] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [reposting, setReposting] = useState(false)
   const author = person(post.author)
+  const original = post.repostOf ? person(post.repostOf.author) : null
   const mine = post.author === ME_KEY
 
   const total = Object.values(post.reactions).reduce((a, b) => a + b, 0)
@@ -194,13 +236,17 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
     toast(post.saved ? 'Retirée des enregistrements' : 'Publication enregistrée')
   }
 
+  // Une republication garde les photos et la musique de l'original : elle ne passe pas par l'éditeur.
   const items = mine
     ? [
-        { label: 'Modifier', icon: Pencil, onSelect: () => setEditing(true) },
+        !post.repostOf && { label: 'Modifier', icon: Pencil, onSelect: () => setEditing(true) },
+        post.canShare && { label: 'Partager à un ami', icon: Send, onSelect: () => setSharing(true) },
         { label: 'Copier le lien', icon: Link2, onSelect: copyLink },
         { label: 'Supprimer', icon: Trash2, danger: true, onSelect: () => setConfirm(true) },
-      ]
+      ].filter(Boolean)
     : [
+        post.canRepost && { label: 'Republier dans mon fil', icon: Repeat2, onSelect: () => setReposting(true) },
+        post.canShare && { label: 'Partager à un ami', icon: Send, onSelect: () => setSharing(true) },
         { label: post.saved ? 'Retirer des enregistrements' : 'Enregistrer', icon: Bookmark, onSelect: save },
         { label: 'Copier le lien', icon: Link2, onSelect: copyLink },
         post.tags?.includes(ME_KEY) && {
@@ -247,8 +293,23 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
       </header>
 
       {post.text && <ExpandableText text={post.text} className="mt-3 text-[15px] text-fg" />}
-      <Photos post={post} />
-      <PostMusic music={post.music} />
+      {original ? (
+        // Republication : l'original, au nom de son auteur, dans un cadre.
+        <div className="mt-3 rounded-2xl border border-line p-3">
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <Repeat2 size={14} /> Republiée de{' '}
+            <ProfileLink person={original} className="font-semibold text-fg hover:underline">{original.name}</ProfileLink>
+          </p>
+          {post.repostOf.text && <ExpandableText text={post.repostOf.text} className="mt-2 text-[15px] text-fg" />}
+          <Photos post={post} />
+          <PostMusic music={post.music} />
+        </div>
+      ) : (
+        <>
+          <Photos post={post} />
+          <PostMusic music={post.music} />
+        </>
+      )}
       <TaggedLine tags={post.tags} />
 
       {(total > 0 || post.comments.length > 0) && (
@@ -286,9 +347,16 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
         >
           <MessageCircle size={19} /> <span className="hidden sm:inline">Commenter</span>
         </button>
-        <button type="button" onClick={copyLink} aria-label="Partager" className="rounded-full px-3 py-2 transition hover:bg-surface-strong">
-          <Send size={19} />
-        </button>
+        {post.canRepost && (
+          <button type="button" onClick={() => setReposting(true)} aria-label="Republier" className="rounded-full px-3 py-2 transition hover:bg-surface-strong">
+            <Repeat2 size={19} />
+          </button>
+        )}
+        {post.canShare && (
+          <button type="button" onClick={() => setSharing(true)} aria-label="Partager à un ami" className="rounded-full px-3 py-2 transition hover:bg-surface-strong">
+            <Send size={19} />
+          </button>
+        )}
         <motion.button
           type="button"
           whileTap={{ scale: 0.85 }}
@@ -309,6 +377,8 @@ export default function PostCard({ post, now, index = 0, highlight = false, open
         )}
       </AnimatePresence>
 
+      <ShareDialog open={sharing} onClose={() => setSharing(false)} kind="post" id={post.repostOf?.id ?? post.id} />
+      {post.canRepost && <RepostDialog open={reposting} onClose={() => setReposting(false)} post={post} />}
       {mine && <Composer open={editing} onClose={() => setEditing(false)} post={post} />}
       <ConfirmDialog
         open={confirm}

@@ -47,7 +47,7 @@ function Row({ icon: Icon, label, hint, to, onClick, danger = false, right }) {
   return <div className={cls}>{body}</div>
 }
 
-/** Interrupteur : autoriser les autres membres à republier mes loops et stories. */
+/** Interrupteur : autoriser les autres membres à partager et republier mes publications, loops et stories. */
 function RepostSwitch() {
   const allowed = useDemo((s) => Boolean(s.profile.allowReposts))
   const [busy, setBusy] = useState(false)
@@ -55,7 +55,7 @@ function RepostSwitch() {
     setBusy(true)
     try {
       await updateProfile({ allowReposts: !allowed })
-      toast(allowed ? 'Republication désactivée' : 'Republication activée')
+      toast(allowed ? 'Partage et republication désactivés' : 'Partage et republication activés')
     } catch (err) {
       toast(err.message, { tone: 'error' })
     } finally {
@@ -67,7 +67,7 @@ function RepostSwitch() {
       type="button"
       role="switch"
       aria-checked={allowed}
-      aria-label="Autoriser la republication"
+      aria-label="Autoriser le partage et la republication"
       disabled={busy}
       onClick={toggle}
       className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-60 ${allowed ? 'bg-primary' : 'bg-surface-strong'}`}
@@ -294,8 +294,8 @@ export default function Settings() {
         />
         <Row
           icon={Repeat2}
-          label="Autoriser la republication"
-          hint="Vos amis et les autres membres peuvent republier vos loops et stories, à votre nom"
+          label="Autoriser le partage et la republication"
+          hint="Les autres membres peuvent envoyer à leurs amis et republier vos publications, loops et stories, à votre nom"
           right={<RepostSwitch />}
         />
         <Row icon={Shield} label="Qui voit mes informations" hint="Réglable sur chaque info de votre profil" to="/profil" />

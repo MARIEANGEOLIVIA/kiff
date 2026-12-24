@@ -16,6 +16,12 @@ const sendSchema = z.object({
   // Reply to a particular message of the conversation.
   replyToId: z.uuid().nullish(),
 });
+const shareSchema = z.object({
+  kind: z.enum(['post', 'loop', 'story']),
+  id: z.uuid(),
+  // Optional word sent with it.
+  text: z.string().max(MAX_MESSAGE_LENGTH, `${MAX_MESSAGE_LENGTH} caractères maximum.`).default(''),
+});
 const editSchema = z.object({ text: z.string().max(MAX_MESSAGE_LENGTH, `${MAX_MESSAGE_LENGTH} caractères maximum.`) });
 const removeQuery = z.object({ scope: z.enum(['all', 'me']).default('me') });
 
@@ -63,6 +69,16 @@ export class MessagesController {
     @Body({ schema: sendSchema }) body: z.infer<typeof sendSchema>,
   ) {
     return this.messages.send(userId, otherId, body);
+  }
+
+  /** « Partager » : sends a post, loop or story to this friend. */
+  @Post(':userId/share')
+  share(
+    @CurrentUser('id') userId: string,
+    @Param('userId', { schema: uuidParam }) otherId: string,
+    @Body({ schema: shareSchema }) body: z.infer<typeof shareSchema>,
+  ) {
+    return this.messages.share(userId, otherId, body);
   }
 
   @Put(':userId/read')

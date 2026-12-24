@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Bookmark, Download, Flag, Heart, ImagePlus, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, Repeat2, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
+  Bookmark, Download, Flag, Heart, ImagePlus, Link2, MessageCircle, MoreHorizontal, Music2, Pause, Pencil, Play, Plus, Repeat2, Send, SendHorizontal, Trash2, Upload, Volume2, VolumeX,
 } from 'lucide-react'
 import KiffLoader from '../components/ui/KiffLoader'
 import PageHeader, { Empty, Tabs } from '../components/app/PageHeader'
@@ -13,6 +13,7 @@ import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import MediaEditor from '../components/ui/MediaEditor'
 import ExpandableText from '../components/ui/ExpandableText'
+import ShareDialog from '../components/feed/ShareDialog'
 import { ReplyTag, ReplyingBanner } from '../components/feed/CommentReply'
 import VideoEditor, { EditedVideo } from '../components/ui/VideoEditor'
 import { EMPTY_VIDEO_EDIT, videoEditPayload } from '../lib/videoEdit'
@@ -434,6 +435,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
   const [active, setActive] = useState(false)
   const [burst, setBurst] = useState(0)
   const [paused, setPaused] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const tapTimer = useRef(null)
   const author = person(loop.author)
   const mine = loop.author === ME_KEY
@@ -493,6 +495,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
   const items = mine
     ? [
         { label: 'Modifier la légende', icon: Pencil, onSelect: onEdit },
+        ...(loop.canShare ? [{ label: 'Partager à un ami', icon: Send, onSelect: () => setSharing(true) }] : []),
         { label: loop.kind === 'video' ? 'Télécharger la vidéo' : 'Télécharger l’image', icon: Download, onSelect: download },
         { label: 'Copier le lien', icon: Link2, onSelect: copy },
         { label: 'Supprimer', icon: Trash2, danger: true, onSelect: onDelete },
@@ -502,6 +505,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
         ...(loop.canRepost
           ? [{ label: 'Republier dans mes loops', icon: Repeat2, onSelect: () => repostLoop(loop.id).then(() => toast('Loop republié'), (e) => toast(e.message, { tone: 'error' })) }]
           : []),
+        ...(loop.canShare ? [{ label: 'Partager à un ami', icon: Send, onSelect: () => setSharing(true) }] : []),
         { label: loop.kind === 'video' ? 'Télécharger la vidéo' : 'Télécharger l’image', icon: Download, onSelect: download },
         { label: 'Copier le lien', icon: Link2, onSelect: copy },
         {
@@ -600,6 +604,14 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
             </span>
             {formatCount(loop.comments ?? 0)}
           </motion.button>
+          {loop.canShare && (
+            <motion.button type="button" whileTap={{ scale: 0.8 }} onClick={() => setSharing(true)} aria-label="Partager à un ami" className={side}>
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-black/30 backdrop-blur">
+                <Send size={20} />
+              </span>
+              Partager
+            </motion.button>
+          )}
           <motion.button
             type="button"
             whileTap={{ scale: 0.8 }}
@@ -637,6 +649,7 @@ function LoopItem({ loop, now, muted, onToggleMute, onEdit, onDelete, onComments
           </p>
         </div>
       </div>
+      {loop.canShare && <ShareDialog open={sharing} onClose={() => setSharing(false)} kind="loop" id={loop.repostOf?.id ?? loop.id} />}
     </section>
   )
 }

@@ -8,8 +8,9 @@ import { stories, storyViews, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { RelationsService } from '../social/relations.service.js';
+import { STORY_TTL_MS } from './story-ttl.js';
 
-export const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+export { STORY_TTL_MS };
 
 @Injectable()
 export class StoriesService {

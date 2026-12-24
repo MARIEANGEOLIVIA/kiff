@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Plus, Repeat2, SendHorizontal, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Repeat2, Send, SendHorizontal, Trash2, X } from 'lucide-react'
 import KiffLoader from '../ui/KiffLoader'
 import Avatar from '../ui/Avatar'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import MediaEditor from '../ui/MediaEditor'
+import ShareDialog from './ShareDialog'
 import { ME_KEY, activeStories, addStory, deleteStory, markStorySeen, person, repostStory, useDemo } from '../../lib/store'
 import { ACCEPTED_IMAGES } from '../../lib/images'
 import { timeAgo } from '../../lib/format'
@@ -127,6 +128,7 @@ function Viewer({ groups, start, now, onClose }) {
   const [i, setI] = useState(0)
   const [paused, setPaused] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [composing, setComposing] = useState(false)
   const group = groups[g]
   const story = group?.items[i]
@@ -153,10 +155,10 @@ function Viewer({ groups, start, now, onClose }) {
   }, [story])
 
   useEffect(() => {
-    if (!story || paused || confirm || composing) return undefined
+    if (!story || paused || confirm || sharing || composing) return undefined
     const t = setTimeout(next, STORY_MS)
     return () => clearTimeout(t)
-  }, [story, paused, confirm, composing, next])
+  }, [story, paused, confirm, sharing, composing, next])
 
   const nextRef = useRef(next)
   const prevRef = useRef(prev)
@@ -226,7 +228,7 @@ function Viewer({ groups, start, now, onClose }) {
                   j < i
                     ? { transform: 'scaleX(1)' }
                     : j === i
-                      ? { animation: `story-progress ${STORY_MS}ms linear forwards`, animationPlayState: paused || confirm ? 'paused' : 'running' }
+                      ? { animation: `story-progress ${STORY_MS}ms linear forwards`, animationPlayState: paused || confirm || sharing ? 'paused' : 'running' }
                       : { transform: 'scaleX(0)' }
                 }
               />
@@ -243,6 +245,18 @@ function Viewer({ groups, start, now, onClose }) {
               {story.repostOf && <> · Republiée de {person(story.repostOf.author).name}</>}
             </span>
           </p>
+          {story.canShare && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setSharing(true)}
+              aria-label="Partager à un ami"
+              title="Partager à un ami"
+              className="grid h-10 w-10 place-items-center rounded-full bg-black/30 transition hover:bg-black/50"
+            >
+              <Send size={18} />
+            </button>
+          )}
           {!mine && story.canRepost && (
             <button
               type="button"
@@ -288,6 +302,7 @@ function Viewer({ groups, start, now, onClose }) {
         {!mine && <ReplyBar key={story.id} story={story} author={author} onComposing={setComposing} />}
       </div>
 
+      {story.canShare && <ShareDialog open={sharing} onClose={() => setSharing(false)} kind="story" id={story.repostOf?.id ?? story.id} />}
       <ConfirmDialog
         open={confirm}
         onClose={() => setConfirm(false)}

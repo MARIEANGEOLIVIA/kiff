@@ -1,0 +1,160 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "678fd988-6a5d-49bb-8797-f7209470a83c",
+  "prevIds": [
+    "0051f2d7-a31e-4779-b3a5-923defd97a36"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "messages",
+        "shared"
+      ],
+      "writes": [
+        "s|col|public.messages.shared",
+        "n|col|public.messages.shared",
+        "e|col|public.messages.shared"
+      ],
+      "reads": [
+        "n|tbl|public.messages",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "posts",
+        "repost_of_id"
+      ],
+      "writes": [
+        "s|col|public.posts.repost_of_id",
+        "n|col|public.posts.repost_of_id",
+        "e|col|public.posts.repost_of_id"
+      ],
+      "reads": [
+        "n|tbl|public.posts",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "posts"
+      ],
+      "writes": [
+        "s|uq|public.posts.posts_repost_once",
+        "n|uq|public.posts.posts_repost_once",
+        "e|uq|public.posts.posts_repost_once",
+        "n|con|public.posts.posts_repost_once",
+        "n|rel|public.posts_repost_once"
+      ],
+      "reads": [
+        "n|tbl|public.posts",
+        "n|sch|public",
+        "n|col|public.posts.author_id",
+        "n|col|public.posts.repost_of_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "posts"
+      ],
+      "writes": [
+        "s|fk|public.posts.posts_repost_of_id_posts_id_fkey",
+        "n|fk|public.posts.posts_repost_of_id_posts_id_fkey",
+        "e|fk|public.posts.posts_repost_of_id_posts_id_fkey",
+        "n|con|public.posts.posts_repost_of_id_posts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.posts",
+        "n|sch|public",
+        "n|tbl|public.posts",
+        "n|sch|public",
+        "n|col|public.posts.repost_of_id",
+        "n|col|public.posts.id",
+        "e|uniqueness|public.posts.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "messages",
+        "name": "shared",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "posts",
+        "name": "repost_of_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "posts",
+        "name": "posts_repost_of_id_posts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "repost_of_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "posts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "posts",
+        "name": "posts_repost_once",
+        "nameExplicit": true,
+        "columns": [
+          "author_id",
+          "repost_of_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

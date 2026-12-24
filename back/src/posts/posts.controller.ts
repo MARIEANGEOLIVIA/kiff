@@ -10,6 +10,7 @@ import {
   listPostsQuery,
   type ListPostsQuery,
   reactionSchema,
+  repostSchema,
   updatePostSchema,
   type UpdatePost,
 } from './posts.schemas.js';
@@ -32,6 +33,12 @@ export class PostsController {
   @Get(':id')
   findOne(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string) {
     return this.postsService.findOne(userId, id);
+  }
+
+  /** Republishes someone's post, with the member's own words (allowed by its author in Paramètres). */
+  @Post(':id/repost')
+  repost(@CurrentUser('id') userId: string, @Param('id', { schema: uuidParam }) id: string, @Body({ schema: repostSchema }) body: z.infer<typeof repostSchema>) {
+    return this.postsService.repost(userId, id, body.text);
   }
 
   @Patch(':id')

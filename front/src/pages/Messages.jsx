@@ -24,6 +24,7 @@ import { apiUpload } from '../lib/api'
 import { canRecordVoice, useVoiceRecorder } from '../lib/voice'
 import { MicButton, RecordingBar, VoicePlayer } from '../components/messages/VoiceNote'
 import { CustomSticker, Sticker, StickerPicker } from '../components/messages/Stickers'
+import SharedCard from '../components/messages/SharedCard'
 import { isVideoSticker, saveReceivedSticker, stickerById } from '../lib/stickers'
 import { timeAgo } from '../lib/format'
 import { toast, useNow } from '../lib/toast'
@@ -59,12 +60,15 @@ function callText(m) {
   return mine ? `${kind} sans réponse` : `${kind} manqué`
 }
 
+const SHARED_LABEL = { post: '↪ Publication partagée', loop: '↪ Loop partagé', story: '↪ Story partagée' }
+
 function preview(m) {
   if (!m) return ''
   const prefix = m.from === ME_KEY ? 'Vous : ' : ''
   if (m.kind === 'call') return callText(m)
   if (m.deleted) return `${prefix}Message supprimé`
   if (m.story) return `${prefix}${m.story.reaction ? `${m.text} à une story` : `Story : ${m.text}`}`
+  if (m.shared && !m.text) return `${prefix}${SHARED_LABEL[m.shared.kind]}`
   if (isVideoSticker(m)) return 'Sticker vidéo'
   if (m.sticker) return stickerById(m.sticker) ? `${prefix}Sticker « ${stickerById(m.sticker).label} »` : `${prefix}Sticker`
   if (m.audio && !m.text) return `${prefix}🎤 Note vocale`
@@ -218,6 +222,7 @@ function StoryRef({ story, mine }) {
 function snippet(m) {
   if (m.deleted) return 'Message supprimé'
   if (m.text) return m.text
+  if (m.shared) return SHARED_LABEL[m.shared.kind]
   if (m.photo) return '📷 Photo'
   if (m.audio) return '🎤 Note vocale'
   if (m.sticker) return stickerById(m.sticker) ? `Sticker « ${stickerById(m.sticker).label} »` : 'Sticker'
@@ -385,6 +390,11 @@ function Bubble({ m, mine, nameOf, group = null, onPhoto, onReply, onEdit, onDel
         } ${m.replyTo ? 'p-1' : ''}`}
       >
         {m.replyTo && <ReplyQuote quote={m.replyTo} mine={mine} nameOf={nameOf} />}
+        {m.shared && (
+          <div className="p-1">
+            <SharedCard shared={m.shared} />
+          </div>
+        )}
         {m.photo && (
           <button type="button" onClick={() => onPhoto(m)} aria-label="Voir la photo en grand" className="block cursor-zoom-in">
             <img src={m.photo} alt="" loading="lazy" className="max-h-72 w-full object-cover" />

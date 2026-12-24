@@ -94,6 +94,13 @@ export async function sendMessage(userId, { text = '', photo = null, audio = nul
   return message
 }
 
+/** « Partager » : envoie une publication, un loop ou une story (kind) à un ami, avec un mot facultatif. */
+export async function shareTo(userId, { kind, id, text = '' }) {
+  const message = await apiPost(`/messages/${userId}/share`, { kind, id, text: text.trim() })
+  receive(message)
+  return message
+}
+
 /** Réponse ou réaction à la story d'un ami : elle part dans sa messagerie, avec la photo de la story. */
 export async function replyToStory(storyId, { text, reaction }) {
   const message = await apiPost(`/stories/${storyId}/reply`, reaction ? { reaction } : { text })

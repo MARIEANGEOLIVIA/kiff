@@ -5,7 +5,8 @@ import { personColumns, toPerson } from '../common/person.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
 import type { Database } from '../db/database.js';
 import { customStickerId } from './stickers.service.js';
-import { type CallLog, type MessageRow, type StoryRef, customStickers, messages, users } from '../db/schema.js';
+import { type CallLog, type MessageRow, type SharedRef, type StoryRef, customStickers, loops, messages, posts, stories, users } from '../db/schema.js';
+import { STORY_TTL_MS } from '../stories/story-ttl.js';
 import { GroupsService } from '../groups/groups.service.js';
 import { MediaService } from '../media/media.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
@@ -45,6 +46,7 @@ export function toMessage(m: MessageRow, parents?: Map<string, MessageRow>) {
     sticker: m.sticker,
     stickerUrl: m.stickerUrl,
     story: m.story,
+    shared: m.shared,
     call: m.call,
     replyTo: m.replyToId ? toReplyPreview(parents?.get(m.replyToId)) : null,
     editedAt: m.editedAt,
@@ -179,6 +181,61 @@ export class MessagesService {
     return this.deliver(row!);
   }
 
+  /**
+   * « Partager » : sends a post, loop or story to a friend, with an optional word. Allowed for the member's own
+   * content, or when its author allows sharing (Paramètres). A repost shares its original. The friend must be
+   * able to see it too (not blocked by its author; for a story, a friend of its author).
+   */
+  async share(userId: string, otherId: string, input: { kind: SharedRef['kind']; id: string; text: string }) {
+    await this.assertCanTalk(userId, otherId);
+    const item = await this.shareable(input.kind, input.id);
+    if (!item) throw new NotFoundException('Contenu introuvable.');
+    const { authorId } = item;
+    if (authorId !== userId) {
+      if (await this.relations.isBlockedBetween(userId, authorId)) throw new NotFoundException('Contenu introuvable.');
+      if (input.kind === 'story' && !(await this.relations.areFriends(userId, authorId))) throw new NotFoundException('Contenu introuvable.');
+      const [author] = await this.db.select({ allowReposts: users.allowReposts }).from(users).where(eq(users.id, authorId));
+      if (!author?.allowReposts) throw new ForbiddenException('Son auteur n’autorise pas le partage.');
+    }
+    if (authorId !== otherId) {
+      const hiddenFromFriend = await this.relations.isBlockedBetween(otherId, authorId);
+      const notStoryFriend = input.kind === 'story' && !(await this.relations.areFriends(otherId, authorId));
+      if (hiddenFromFriend || notStoryFriend) throw new ForbiddenException('Ce membre ne peut pas voir ce contenu.');
+    }
+    const [author] = await this.db.select(personColumns).from(users).where(eq(users.id, authorId));
+    const person = toPerson(author!);
+    const shared: SharedRef = {
+      kind: input.kind,
+      id: item.id,
+      author: { id: person.id, name: person.name, handle: person.handle, photo: person.photo },
+      text: item.text.slice(0, 300),
+      image: item.image,
+      video: item.video,
+    };
+    const [row] = await this.db.insert(messages).values({ senderId: userId, recipientId: otherId, text: input.text.trim(), shared }).returning();
+    return this.deliver(row!);
+  }
+
+  /** The post, loop or story to share (the original of a repost), as the message will show it; null if gone. */
+  private async shareable(kind: SharedRef['kind'], id: string, depth = 0): Promise<{ id: string; authorId: string; text: string; image: string | null; video: string | null } | null> {
+    if (kind === 'post') {
+      const [p] = await this.db.select().from(posts).where(eq(posts.id, id)).limit(1);
+      if (!p) return null;
+      if (p.repostOfId && depth === 0) return this.shareable(kind, p.repostOfId, 1);
+      return { id: p.id, authorId: p.authorId, text: p.text, image: p.photos[0] ?? null, video: null };
+    }
+    if (kind === 'loop') {
+      const [l] = await this.db.select().from(loops).where(eq(loops.id, id)).limit(1);
+      if (!l) return null;
+      if (l.repostOfId && depth === 0) return this.shareable(kind, l.repostOfId, 1);
+      return { id: l.id, authorId: l.authorId, text: l.caption, image: l.kind === 'image' ? l.src : null, video: l.kind === 'video' ? l.src : null };
+    }
+    const [st] = await this.db.select().from(stories).where(eq(stories.id, id)).limit(1);
+    if (!st || st.createdAt.getTime() < Date.now() - STORY_TTL_MS) return null;
+    if (st.repostOfId && depth === 0) return this.shareable(kind, st.repostOfId, 1);
+    return { id: st.id, authorId: st.authorId, text: '', image: st.photo, video: null };
+  }
+
   /** The message replied to must belong to this conversation, be visible to the member and not deleted. */
   private async replyTarget(userId: string, otherId: string, id: string) {
     const [m] = await this.db
@@ -210,7 +267,7 @@ export class MessagesService {
       const m = await this.own(userId, id);
       const [row] = await this.db
         .update(messages)
-        .set({ deletedAt: new Date(), text: '', photo: null, audio: null, audioSeconds: null, sticker: null, stickerUrl: null, story: null })
+        .set({ deletedAt: new Date(), text: '', photo: null, audio: null, audioSeconds: null, sticker: null, stickerUrl: null, story: null, shared: null })
         .where(eq(messages.id, id))
         .returning();
       // Custom stickers stay: they belong to the « Mes stickers » of whoever kept them.

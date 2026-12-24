@@ -1,9 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, inArray, lt, notInArray, or, type SQL } from 'drizzle-orm';
 import { type Person, peopleById, personColumns, toPerson } from '../common/person.js';
+import { repostInfo } from '../common/reposts.js';
 import { decodeCursor, encodeCursor } from '../common/schemas.js';
-import type { Database } from '../db/database.js';
+import { type Database, isUniqueViolation } from '../db/database.js';
 import { comments, postReactions, posts, postTags, type ReactionType, savedPosts, users } from '../db/schema.js';
 import { MediaService } from '../media/media.service.js';
 import { RelationsService } from '../social/relations.service.js';
@@ -61,8 +62,37 @@ export class PostsService {
     return item;
   }
 
+  /**
+   * Republishes someone's post on the member's own feed, with their own words above it, credited to its author.
+   * Only if the author allows it (Paramètres), once per post; a repost of a repost republishes the original.
+   */
+  async repost(userId: string, id: string, text: string) {
+    let original = await this.visiblePost(userId, id);
+    if (original.repostOfId) original = await this.visiblePost(userId, original.repostOfId);
+    if (original.authorId === userId) throw new BadRequestException('C’est déjà votre publication.');
+    const [author] = await this.db.select({ allowReposts: users.allowReposts }).from(users).where(eq(users.id, original.authorId));
+    if (!author?.allowReposts) throw new ForbiddenException('Son auteur n’autorise pas la republication.');
+    try {
+      const [post] = await this.db
+        .insert(posts)
+        .values({ authorId: userId, text, photos: original.photos, music: original.music, repostOfId: original.id })
+        .returning();
+      const [item] = await this.hydrate(userId, [post!]);
+      return item;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException('Vous avez déjà republié cette publication.');
+      throw error;
+    }
+  }
+
   async update(userId: string, id: string, input: UpdatePost) {
     const before = await this.ownPost(userId, id);
+    // A repost keeps the original's photos and music: only its text changes.
+    if (before.repostOfId) {
+      const [post] = await this.db.update(posts).set({ text: input.text ?? before.text, editedAt: new Date() }).where(eq(posts.id, id)).returning();
+      const [item] = await this.hydrate(userId, [post!]);
+      return item;
+    }
     const text = input.text ?? before.text;
     const photos = input.photos ?? before.photos;
     const music = input.music === undefined ? before.music : input.music;
@@ -250,8 +280,18 @@ export class PostsService {
     if (!rows.length) return [];
     const ids = rows.map((p) => p.id);
     const authorIds = [...new Set(rows.map((p) => p.authorId))];
+    // Reposts credit the original author, who also decides whether the post can be republished or shared.
+    const repostIds = [...new Set(rows.map((p) => p.repostOfId).filter((x): x is string => Boolean(x)))];
+    const originalRows = repostIds.length
+      ? await this.db.select({ id: posts.id, authorId: posts.authorId, text: posts.text }).from(posts).where(inArray(posts.id, repostIds))
+      : [];
+    const originals = new Map(originalRows.map((o) => [o.id, o.authorId]));
+    const originalText = new Map(originalRows.map((o) => [o.id, o.text]));
     const [authors, counts, mine, saved, commentMap, tagRows] = await Promise.all([
-      this.db.select(personColumns).from(users).where(inArray(users.id, authorIds)),
+      this.db
+        .select({ ...personColumns, allowReposts: users.allowReposts })
+        .from(users)
+        .where(inArray(users.id, [...new Set([...authorIds, ...originals.values()])])),
       this.db
         .select({ postId: postReactions.postId, type: postReactions.type, n: count() })
         .from(postReactions)
@@ -275,6 +315,7 @@ export class PostsService {
     ]);
     const hiddenSet = new Set(hidden ?? (await this.relations.hiddenIds(viewerId)));
     const authorById = new Map(authors.map((a) => [a.id, toPerson(a)]));
+    const allows = new Set(authors.filter((a) => a.allowReposts).map((a) => a.id));
     const savedSet = new Set(saved.map((s) => s.postId));
     const myReaction = new Map(mine.map((m) => [m.postId, m.type]));
     return rows.map((p) => ({
@@ -291,8 +332,14 @@ export class PostsService {
       comments: commentMap.get(p.id) ?? [],
       // « Avec … » : the tagged friends (members the viewer blocked are left out).
       tags: tagRows.filter((t) => t.postId === p.id && !hiddenSet.has(t.person.id)).map((t) => toPerson(t.person)),
+      ...withOriginalText(repostInfo(viewerId, p, originals, authorById, allows), originalText),
     }));
   }
+}
+
+/** A reposted post also shows the original author's text, under the member's own words. */
+function withOriginalText(info: ReturnType<typeof repostInfo>, texts: Map<string, string>) {
+  return { ...info, repostOf: info.repostOf ? { ...info.repostOf, text: texts.get(info.repostOf.id) ?? '' } : null };
 }
 
 function toComment(c: typeof comments.$inferSelect, author: Person, people: Map<string, Person>) {

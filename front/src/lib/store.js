@@ -132,9 +132,14 @@ const toPost = (people, p) => ({
   comments: p.comments.map((c) => toComment(people, c)),
   // Amis identifiés « avec … » (clés de personnes).
   tags: (p.tags ?? []).map((t) => remember(people, t)),
+  // Republication : { id, author, text (texte de l'original) } ; text de la publication = mes propres mots.
+  repostOf: p.repostOf ? { ...toRepost(people, p.repostOf), text: p.repostOf.text ?? '' } : null,
+  canRepost: Boolean(p.canRepost),
+  canShare: Boolean(p.canShare),
 })
 
 // Republication : repostOf = { id, author (clé) } de l'original ; canRepost : son auteur l'autorise.
+// canShare : je peux l'envoyer à un ami en message (c'est le mien, ou son auteur l'autorise).
 const toRepost = (people, r) => (r ? { id: r.id, author: remember(people, r.author) } : null)
 const toLoop = (people, l) => ({ ...l, author: remember(people, l.author), createdAt: ms(l.createdAt), repostOf: toRepost(people, l.repostOf) })
 const toStory = (people, s) => ({
@@ -144,6 +149,7 @@ const toStory = (people, s) => ({
   createdAt: ms(s.createdAt),
   repostOf: toRepost(people, s.repostOf),
   canRepost: Boolean(s.canRepost),
+  canShare: Boolean(s.canShare),
 })
 const toEvent = (people, e) => ({ ...e, author: remember(people, e.author), startsAt: ms(e.startsAt), createdAt: ms(e.createdAt) })
 const toAlbum = (a) => ({ id: a.id, src: a.src, createdAt: ms(a.createdAt) })
@@ -290,6 +296,13 @@ const updatePost = (id, fn) => set((s) => mapPosts(s, (p) => (p.id === id ? fn(p
 
 export async function createPost({ text, photos, tags = [], music = null }) {
   const post = await apiPost('/posts', { text: text.trim(), photos: await uploadAll(photos), tags, music })
+  withPeople((people) => ({ posts: [toPost(people, post), ...state.posts] }))
+  return post
+}
+
+/** Republie la publication d'un membre (s'il l'autorise) dans mon fil, avec mes propres mots. */
+export async function repostPost(id, text = '') {
+  const post = await apiPost(`/posts/${id}/repost`, { text: text.trim() })
   withPeople((people) => ({ posts: [toPost(people, post), ...state.posts] }))
   return post
 }

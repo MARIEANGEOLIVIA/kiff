@@ -110,10 +110,17 @@ export const posts = pgTable(
     photos: text().array().notNull().default(sql`'{}'::text[]`),
     /** Song played on the post: a 30 s catalog preview (iTunes) or an audio file the author uploaded. */
     music: jsonb().$type<PostMusic>(),
+    // Republished post: the original (deleted with it). text is the member's own words; photos and music
+    // stay the original author's files.
+    repostOfId: uuid('repost_of_id').references((): AnyPgColumn => posts.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
     editedAt: timestamp('edited_at', { withTimezone: true }),
   },
-  (t) => [index('posts_created_idx').on(t.createdAt, t.id), index('posts_author_idx').on(t.authorId, t.createdAt)],
+  (t) => [
+    index('posts_created_idx').on(t.createdAt, t.id),
+    index('posts_author_idx').on(t.authorId, t.createdAt),
+    unique('posts_repost_once').on(t.authorId, t.repostOfId),
+  ],
 );
 
 /** Friends tagged by the author « avec … » under a post. */
@@ -406,6 +413,19 @@ export interface StoryRef {
   reaction: boolean;
 }
 
+/**
+ * A post, loop or story sent to a friend in Messages (« Partager »): a copy of what it showed, so the message
+ * stays readable after the original is deleted or expires.
+ */
+export interface SharedRef {
+  kind: 'post' | 'loop' | 'story';
+  id: string;
+  author: { id: string; name: string; handle: string; photo: string | null };
+  text: string;
+  image: string | null;
+  video: string | null;
+}
+
 export const messages = pgTable(
   'messages',
   {
@@ -435,6 +455,7 @@ export const messages = pgTable(
     hiddenBySender: boolean('hidden_by_sender').notNull().default(false),
     hiddenByRecipient: boolean('hidden_by_recipient').notNull().default(false),
     story: jsonb().$type<StoryRef>(),
+    shared: jsonb().$type<SharedRef>(),
     call: jsonb().$type<CallLog>(),
     createdAt: createdAt(),
     readAt: timestamp('read_at', { withTimezone: true }),
