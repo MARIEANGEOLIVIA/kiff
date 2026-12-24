@@ -38,6 +38,8 @@ describe('StorageService with Cloudinary', () => {
     expect(videoEditTransformation({ speed: 0.5 })).toBe('e_accelerate:-50');
     // Video stickers: a square crop, which wins over the 9:16 fill.
     expect(videoEditTransformation({ square: true, fill: true, muted: true })).toBe('c_fill,ar_1:1/ac_none');
+    // « Rogner » : the area kept, after the rotation; wins over the square.
+    expect(videoEditTransformation({ rotate: 90, crop: { x: 120, y: 40, w: 480, h: 480 }, square: true })).toBe('a_90/c_crop,h_480,w_480,x_120,y_40');
     // Stickers: an image layer stretched over the final frame, after the filter, before the sound.
     expect(videoEditTransformation({ fill: true, filter: 'mono', muted: true }, 'kiff/images/u1/s')).toBe(
       'c_fill,ar_9:16/e_saturation:-100/e_contrast:15/l_kiff:images:u1:s/c_scale,fl_relative,h_1.0,w_1.0/fl_layer_apply/ac_none',

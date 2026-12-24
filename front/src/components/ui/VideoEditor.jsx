@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { Check, FlipHorizontal2, Gauge, Pause, Play, RotateCcw, RotateCw, Scissors, Smile, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, Crop, FlipHorizontal2, Gauge, Pause, Play, RotateCcw, RotateCw, Scissors, Smile, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import KiffLoader from './KiffLoader'
-import { EMPTY_VIDEO_EDIT, MIN_LENGTH, SPEEDS, STICKER_VIDEO_EDIT, VIDEO_FILTERS } from '../../lib/videoEdit'
+import { CROP_ASPECTS, EMPTY_VIDEO_EDIT, MIN_LENGTH, SPEEDS, STICKER_VIDEO_EDIT, VIDEO_FILTERS } from '../../lib/videoEdit'
 import { StickerOverlay, StickerTools } from './StickerLayer'
 import { renderStickerLayer } from '../../lib/stickerLayer'
 
@@ -15,13 +15,18 @@ const fmt = (t) => {
 /**
  * Lecture d'une vidéo avec ses modifications simulées dans le navigateur (coupe, vitesse, rotation,
  * miroir, cadre 9:16 ou carré, filtre, son). Le cadre prend la place donnée par `box` ({ w, h } en px).
+ *
+ * edit.crop (« Rogner ») : format du cadre, zoom et point de la vidéo au centre. Avec `cropping`, on fait glisser
+ * la vidéo dans le cadre (onCrop({ x, y })) ; onCropRect reçoit la zone gardée, en pixels de la vidéo tournée.
  */
-export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, onRatio, className = '', children }) {
+export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, onRatio, cropping = false, onCrop, onCropRect, className = '', children }) {
   const video = useRef(null)
+  const drag = useRef(null)
   const [dims, setDims] = useState(null)
   const turned = edit.rotate % 180 !== 0
   const natural = dims ? (turned ? dims.h / dims.w : dims.w / dims.h) : 9 / 16
-  const ratio = edit.square ? 1 : edit.fill ? 9 / 16 : natural
+  const crop = edit.crop
+  const ratio = crop ? (crop.aspect ?? natural) : edit.square ? 1 : edit.fill ? 9 / 16 : natural
   const fit = box ? Math.min(box.w / ratio, box.h) : 0
   const frame = { w: fit * ratio, h: fit }
 
@@ -58,8 +63,47 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, on
 
   // Taille affichée (après rotation) qui couvre le cadre ; avant rotation, un quart de tour en inverse les côtés.
   const shown = dims ? { w: turned ? dims.h : dims.w, h: turned ? dims.w : dims.h } : frame
-  const scale = Math.max(frame.w / shown.w, frame.h / shown.h) || 1
+  const scale = (Math.max(frame.w / shown.w, frame.h / shown.h) || 1) * (crop?.zoom ?? 1)
   const size = turned ? { w: shown.h * scale, h: shown.w * scale } : { w: shown.w * scale, h: shown.h * scale }
+  // Vidéo affichée (après rotation) et point mis au centre du cadre, gardé assez loin des bords pour la couvrir.
+  const disp = { w: shown.w * scale, h: shown.h * scale }
+  const clamp = (v, part) => Math.min(Math.max(v, part / 2), 1 - part / 2)
+  const cx = clamp(crop?.x ?? 0.5, disp.w ? frame.w / disp.w : 1)
+  const cy = clamp(crop?.y ?? 0.5, disp.h ? frame.h / disp.h : 1)
+  const shift = { x: (0.5 - cx) * disp.w, y: (0.5 - cy) * disp.h }
+
+  // Zone gardée, en pixels de la vidéo tournée (seulement si le navigateur a pu lire sa taille).
+  const real = dims?.real
+  const rect = crop && real && frame.w
+    ? (() => {
+        const w = Math.min(shown.w, Math.round(frame.w / scale))
+        const h = Math.min(shown.h, Math.round(frame.h / scale))
+        return {
+          x: Math.min(Math.max(0, Math.round(cx * shown.w - w / 2)), shown.w - w),
+          y: Math.min(Math.max(0, Math.round(cy * shown.h - h / 2)), shown.h - h),
+          w,
+          h,
+        }
+      })()
+    : null
+  const rectKey = rect ? `${rect.x},${rect.y},${rect.w},${rect.h}` : ''
+  useEffect(() => {
+    onCropRect?.(rectKey ? Object.fromEntries(['x', 'y', 'w', 'h'].map((k, i) => [k, Number(rectKey.split(',')[i])])) : null)
+  }, [rectKey, onCropRect])
+
+  const startDrag = (e) => {
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { px: e.clientX, py: e.clientY, x: cx, y: cy }
+  }
+  const moveDrag = (e) => {
+    const d = drag.current
+    if (!d || !disp.w) return
+    onCrop?.({ x: clamp(d.x - (e.clientX - d.px) / disp.w, frame.w / disp.w), y: clamp(d.y - (e.clientY - d.py) / disp.h, frame.h / disp.h) })
+  }
+  const endDrag = () => {
+    drag.current = null
+  }
 
   return (
     <div className={`relative overflow-hidden rounded-lg bg-black ${className}`} style={{ width: frame.w, height: frame.h, containerType: 'inline-size' }}>
@@ -71,7 +115,7 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, on
         loop
         onLoadedMetadata={(e) => {
           const v = e.currentTarget
-          setDims({ w: v.videoWidth || 9, h: v.videoHeight || 16 })
+          setDims({ w: v.videoWidth || 9, h: v.videoHeight || 16, real: Boolean(v.videoWidth && v.videoHeight) })
           onMeta?.(v.duration)
         }}
         onTimeUpdate={onTimeUpdate}
@@ -79,7 +123,7 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, on
         style={{
           width: size.w,
           height: size.h,
-          transform: `translate(-50%, -50%) ${edit.flip ? 'scaleX(-1)' : ''} rotate(${edit.rotate}deg)`,
+          transform: `translate(-50%, -50%) translate(${shift.x}px, ${shift.y}px) ${edit.flip ? 'scaleX(-1)' : ''} rotate(${edit.rotate}deg)`,
           filter: VIDEO_FILTERS.find((f) => f.id === edit.filter)?.css || undefined,
         }}
       />
@@ -89,6 +133,23 @@ export function EditedVideo({ src, edit, box, playing = true, onMeta, onTime, on
         </div>
       )}
       {children}
+      {cropping && (
+        // Glisser pour choisir la partie gardée ; grille des tiers pour cadrer.
+        <div
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-0 cursor-move touch-none"
+          style={{
+            backgroundImage: 'linear-gradient(to right, rgba(255,255,255,.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.35) 1px, transparent 1px)',
+            backgroundSize: '33.34% 33.34%',
+            boxShadow: 'inset 0 0 0 2px rgba(255,255,255,.85)',
+          }}
+          aria-label="Faire glisser pour cadrer"
+        />
+      )}
     </div>
   )
 }
@@ -131,6 +192,12 @@ export default function VideoEditor({ src, initial, mode = 'loop', onDone, onCan
   const [playing, setPlaying] = useState(true)
   const [tab, setTab] = useState('trim')
   const [ratio, setRatio] = useState(9 / 16)
+  // Zone gardée (« Rogner »), mesurée par EditedVideo : lue seulement à la validation.
+  const cropRect = useRef(null)
+  const onCropRect = useCallback((r) => {
+    cropRect.current = r
+  }, [])
+  const patchCrop = useCallback((p) => setEdit((e) => ({ ...e, crop: { ...e.crop, ...p } })), [])
   const [selectedSticker, setSelectedSticker] = useState(null)
   const setStickers = useCallback((stickers) => setEdit((e) => ({ ...e, stickers })), [])
   const [stage, box] = useBox()
@@ -157,7 +224,7 @@ export default function VideoEditor({ src, initial, mode = 'loop', onDone, onCan
 
   const tabs = [
     { id: 'trim', label: 'Couper', icon: Scissors },
-    { id: 'frame', label: 'Cadre', icon: RotateCw },
+    { id: 'frame', label: sticker ? 'Rogner' : 'Cadre', icon: sticker ? Crop : RotateCw },
     { id: 'filter', label: 'Filtres', icon: Sparkles },
     { id: 'speed', label: 'Vitesse', icon: Gauge },
     { id: 'stickers', label: 'Stickers', icon: Smile },
@@ -186,7 +253,7 @@ export default function VideoEditor({ src, initial, mode = 'loop', onDone, onCan
           </button>
           <button
             type="button"
-            onClick={() => onDone({ ...edit, overlayImage: edit.stickers.length ? renderStickerLayer(edit.stickers, ratio) : null }, duration)}
+            onClick={() => onDone({ ...edit, cropRect: edit.crop ? cropRect.current : null, overlayImage: edit.stickers.length ? renderStickerLayer(edit.stickers, ratio) : null }, duration)}
             disabled={!duration || tooLong}
             className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
           >
@@ -198,7 +265,18 @@ export default function VideoEditor({ src, initial, mode = 'loop', onDone, onCan
       <div ref={stage} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-3">
         {box && (
           <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Lecture'} className="relative">
-            <EditedVideo src={src} edit={edit} box={box} playing={playing} onMeta={onMeta} onTime={setTime} onRatio={setRatio}>
+            <EditedVideo
+              src={src}
+              edit={edit}
+              box={box}
+              playing={playing}
+              onMeta={onMeta}
+              onTime={setTime}
+              onRatio={setRatio}
+              cropping={sticker && tab === 'frame'}
+              onCrop={patchCrop}
+              onCropRect={onCropRect}
+            >
               <StickerOverlay stickers={edit.stickers} onChange={setStickers} selected={selectedSticker} onSelect={setSelectedSticker} />
             </EditedVideo>
             {!playing && (
@@ -251,10 +329,32 @@ export default function VideoEditor({ src, initial, mode = 'loop', onDone, onCan
             {tab === 'frame' && (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {sticker ? (
-                  <>
-                    <button type="button" onClick={() => patch({ square: true })} aria-pressed={edit.square} className={chip(edit.square)}>Carré</button>
-                    <button type="button" onClick={() => patch({ square: false })} aria-pressed={!edit.square} className={chip(!edit.square)}>Original</button>
-                  </>
+                  <div className="flex w-full flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {CROP_ASPECTS.map((a) => {
+                        const on = (edit.crop?.aspect ?? null) === a.aspect
+                        return (
+                          <button key={a.id} type="button" onClick={() => patchCrop({ aspect: a.aspect, x: 0.5, y: 0.5 })} aria-pressed={on} className={chip(on)}>
+                            {a.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <label className="flex items-center gap-3 text-xs">
+                      <span className="w-12 shrink-0 text-white/70">Zoom</span>
+                      <input
+                        type="range"
+                        min={1}
+                        max={4}
+                        step={0.05}
+                        value={edit.crop?.zoom ?? 1}
+                        onChange={(e) => patchCrop({ zoom: Number(e.target.value) })}
+                        className="flex-1 accent-primary"
+                      />
+                      <span className="w-12 shrink-0 text-right tabular-nums text-white/70">{(edit.crop?.zoom ?? 1).toFixed(1).replace('.', ',')}×</span>
+                    </label>
+                    <p className="text-center text-[11px] text-white/50">Faites glisser la vidéo pour choisir la partie gardée.</p>
+                  </div>
                 ) : (
                   <>
                     <button type="button" onClick={() => patch({ fill: true })} aria-pressed={edit.fill} className={chip(edit.fill)}>Remplir 9:16</button>

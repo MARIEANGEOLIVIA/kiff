@@ -16,10 +16,27 @@ export const MIN_LENGTH = 1 // secondes
 /** stickers : posés dans l'éditeur ; overlayImage : leur calque en PNG (data URL), importé à la publication. */
 export const EMPTY_VIDEO_EDIT = { start: 0, end: null, speed: 1, rotate: 0, flip: false, fill: true, filter: 'none', muted: false, stickers: [], overlayImage: null }
 
-/** Sticker vidéo : cadre carré (square) et toujours sans le son. */
-export const STICKER_VIDEO_EDIT = { ...EMPTY_VIDEO_EDIT, fill: false, square: true, muted: true }
+/**
+ * « Rogner » : format du cadre (aspect, largeur / hauteur ; null = celui de la vidéo), zoom (1 = la vidéo
+ * couvre juste le cadre) et point de la vidéo au centre du cadre (x, y, de 0 à 1).
+ */
+export const DEFAULT_CROP = { aspect: 1, zoom: 1, x: 0.5, y: 0.5 }
+export const CROP_ASPECTS = [
+  { id: 'square', label: 'Carré', aspect: 1 },
+  { id: 'original', label: 'Original', aspect: null },
+  { id: 'portrait', label: '4:5', aspect: 4 / 5 },
+  { id: 'story', label: '9:16', aspect: 9 / 16 },
+  { id: 'wide', label: '16:9', aspect: 16 / 9 },
+]
 
-/** Ce qui part au serveur : rien si la vidéo n'a pas été touchée. `overlay` : URL du calque de stickers déjà importé. */
+/** Sticker vidéo : rognable (carré par défaut) et toujours sans le son. */
+export const STICKER_VIDEO_EDIT = { ...EMPTY_VIDEO_EDIT, fill: false, crop: DEFAULT_CROP, muted: true }
+
+/**
+ * Ce qui part au serveur : rien si la vidéo n'a pas été touchée. edit.cropRect : zone gardée en pixels,
+ * calculée par l'éditeur ; sans elle (vidéo illisible dans ce navigateur), un cadre carré centré.
+ * `overlay` : URL du calque de stickers déjà importé.
+ */
 export function videoEditPayload(edit, duration, overlay) {
   const out = {}
   if (overlay) out.overlay = overlay
@@ -28,7 +45,8 @@ export function videoEditPayload(edit, duration, overlay) {
   if (edit.speed !== 1) out.speed = edit.speed
   if (edit.rotate) out.rotate = edit.rotate
   if (edit.flip) out.flip = true
-  if (edit.square) out.square = true
+  if (edit.cropRect) out.crop = edit.cropRect
+  else if (edit.square || edit.crop?.aspect === 1) out.square = true
   else if (edit.fill) out.fill = true
   if (edit.filter !== 'none') out.filter = edit.filter
   if (edit.muted) out.muted = true

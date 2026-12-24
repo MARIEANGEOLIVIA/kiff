@@ -255,8 +255,9 @@ export function CustomSticker({ src, size = 120, video = false, className = '' }
         playsInline
         preload="metadata"
         aria-label="Sticker vidéo"
-        className={`rounded-2xl bg-black object-cover ${className}`}
-        style={{ width: size, height: size, boxShadow: '0 3px 8px rgba(0,0,0,0.18)' }}
+        // À son format (rogné en carré, 4:5, 16:9…), dans un carré de `size` px au plus.
+        className={`h-auto w-auto rounded-2xl ${className}`}
+        style={{ maxWidth: size, maxHeight: size, boxShadow: '0 3px 8px rgba(0,0,0,0.18)' }}
       />
     )
   return (

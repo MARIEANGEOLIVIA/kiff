@@ -33,6 +33,10 @@ export interface VideoEdit {
   fill?: boolean;
   /** Square crop (video stickers); wins over fill. */
   square?: boolean;
+  /**
+   * Area kept (video stickers, « Rogner »), in pixels of the video once turned and mirrored; wins over square and fill.
+   */
+  crop?: { x: number; y: number; w: number; h: number };
   filter?: keyof typeof VIDEO_FILTERS;
   muted?: boolean;
   /** URL of an uploaded transparent image laid over the whole frame (stickers). */
@@ -43,7 +47,7 @@ const seconds = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
  * Cloudinary transformation for a video edit, one component per step, in this order:
- * trim, speed, rotation, mirror, 9:16 fill, filter, stickers, sound. Empty when nothing changes.
+ * trim, speed, rotation, mirror, crop (or square / 9:16 fill), filter, stickers, sound. Empty when nothing changes.
  * `overlayId` is the Cloudinary public id of the stickers' image: stretched over the final frame, which has
  * the same proportions, and not touched by the filter.
  */
@@ -55,7 +59,8 @@ export function videoEditTransformation(edit: VideoEdit, overlayId?: string): st
   if (edit.speed && edit.speed !== 1) steps.push(`e_accelerate:${Math.round((edit.speed - 1) * 100)}`);
   if (edit.rotate) steps.push(`a_${edit.rotate}`);
   if (edit.flip) steps.push('a_hflip');
-  if (edit.square) steps.push('c_fill,ar_1:1');
+  if (edit.crop) steps.push(`c_crop,h_${edit.crop.h},w_${edit.crop.w},x_${edit.crop.x},y_${edit.crop.y}`);
+  else if (edit.square) steps.push('c_fill,ar_1:1');
   else if (edit.fill) steps.push('c_fill,ar_9:16');
   steps.push(...VIDEO_FILTERS[edit.filter ?? 'none']);
   if (overlayId) steps.push(`l_${overlayId.replaceAll('/', ':')}`, 'c_scale,fl_relative,h_1.0,w_1.0', 'fl_layer_apply');
